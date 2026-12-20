@@ -12,6 +12,7 @@ import TableOfContents from '@/components/TableOfContents';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
 import { softDeleteWikiPage, updatePageAndChildren, WikiPageHistory } from '@/lib/wiki';
 import { decodeSlug, parseMarkdown, slugify } from '@/lib/parseMarkdown';
+import { printDocument } from '@/lib/printDocument';
 import { renderWikiLinks } from '@/lib/wikiLinks';
 
 function getErrorMessage(error: unknown) {
@@ -58,6 +59,21 @@ export function ClientEditor({
 
   const pageById = new Map(allPages.map((p) => [p.id, { title: p.title, path: p.path }]));
   const pageByTitle = new Map(allPages.map((p) => [p.title, { title: p.title, path: p.path }]));
+  const [preparingPdf, setPreparingPdf] = useState(false);
+
+  async function saveDocumentPdf() {
+    const article = document.querySelector('.wiki-document article .wiki-prose');
+    if (!article) return;
+    setPreparingPdf(true);
+    try {
+      await printDocument(title, article);
+    } catch (error) {
+      window.alert(getErrorMessage(error));
+    } finally {
+      setPreparingPdf(false);
+    }
+  }
+
   const html = renderWikiLinks(page.render, pageById, pageByTitle);
 
   const [history, setHistory] = useState<WikiPageHistory | null>(null);
@@ -228,7 +244,7 @@ export function ClientEditor({
   }
 
   return (
-    <main className="max-w-none p-0">
+    <main className="wiki-document max-w-none p-0">
       <header className="mb-0 pb-2 border-b border-gray-200 flex justify-between items-end">
         <h1 className="text-3xl font-sans font-bold text-gray-900 mb-1 tracking-tight">{title}</h1>
       </header>
@@ -245,37 +261,37 @@ export function ClientEditor({
         </article>
       </div>
 
-      {(permissions?.canCreate || permissions?.canDelete) && (
-        <div className="flex flex-wrap items-center gap-2 py-3 border-t border-gray-200 mt-6">
-          {permissions?.canCreate && (
-            <button
-              type="button"
-              onClick={handleCreateChildPage}
-              className="px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors flex items-center gap-1"
-            >
-              하위 페이지
-            </button>
-          )}
-
-          {permissions?.canDelete && (
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="px-3 py-1.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 transition-colors flex items-center gap-1"
-            >
-              삭제
-            </button>
-          )}
-
+      <div className="flex flex-wrap items-center gap-2 py-3 border-t border-gray-200 mt-6">
+        {permissions?.canCreate && (
           <button
             type="button"
-            onClick={() => window.print()}
-            className="ml-auto px-3 py-1.5 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors flex items-center gap-1"
+            onClick={handleCreateChildPage}
+            className="px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors flex items-center gap-1"
           >
-            인쇄하기
+            하위 페이지
           </button>
-        </div>
-      )}
+        )}
+
+        {permissions?.canDelete && (
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="px-3 py-1.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 transition-colors flex items-center gap-1"
+          >
+            삭제
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void saveDocumentPdf()}
+          disabled={preparingPdf}
+          title="인쇄 창의 대상에서 PDF로 저장을 선택하세요"
+          className="ml-auto px-3 py-1.5 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors flex items-center gap-1"
+        >
+          {preparingPdf ? 'PDF 준비 중…' : 'PDF로 저장'}
+        </button>
+      </div>
     </main>
   );
 }

@@ -116,6 +116,10 @@ function joinSpace(before: string, after: string) {
   const left = before.match(/[가-힣]+$/)?.[0];
   const right = after.match(/^[가-힣]+/)?.[0];
   if (!left || !right) return ' ';
+  if (/(?:하여|되어|어|아)$/.test(left) && right === '야') return '';
+  if (left.endsWith('로') && right === '운') return '';
+  if (left.endsWith('장') && right === '단') return '';
+  if (/[가-힣]$/.test(left) && /^다[.!?]/.test(after)) return '';
   // 조사·어미가 다음 줄로 넘어갔거나 한 음절만 앞줄 끝에 남은 경우.
   if (
     /^(은|는|을|를|이|가|에|의|로|으로|에서|에게|와|과|지|며|어|고자|하고자|하여|하며|한다|한다면|됨에|되었음|됩니다|입니다|적으로)$/.test(
@@ -146,6 +150,8 @@ function formatRuns(runs: Run[], heading: boolean) {
 }
 
 const marker = /^(?:[○●•◦▪◾□■]|[-+]\s|\d{1,3}[.)]\s|[가-힣]\.\s)/;
+const articleTitle = /^제\s*\d+조(?:의\d+)?\s*\(.+\)$/;
+const divisionTitle = /^제\s*\d+([장절])\s+\S/;
 const section = /^\d{1,2}\.\s+[^.!?。]{2,30}$/u;
 
 // 여러 쪽의 같은 여백 위치에서 반복되는 문구만 제외한다.
@@ -169,6 +175,10 @@ export function pdfMarkdown(rows: PdfLine[]) {
   const lines = withoutRunningHeaders(rows);
   const normal = bodySize(lines);
   const texts = lines.map(plain);
+  // 세칙의 항과 호는 길이가 짧아도 제목이 아니다.
+  const regulation = texts.filter((text) => articleTitle.test(text)).length >= 2;
+  const listLevels: { x: number; width: number }[] = [];
+  let indent = '';
   const sections = lines.filter(
     (_, i) =>
       section.test(texts[i]) &&
@@ -185,23 +195,32 @@ export function pdfMarkdown(rows: PdfLine[]) {
   function flush() {
     if (!runs.length) return;
     const text = formatRuns(runs, !!prefix);
-    output.push(prefix + text.replace(/^(#+|\+)(?=\s)/, '\\$1'));
+    output.push(indent + prefix + text.replace(/^(#+|\+)(?=\s)/, '\\$1'));
     runs = [];
   }
 
   lines.forEach((line, i) => {
     const text = texts[i];
     const ratio = line.size / normal;
-    const heading =
-      ratio >= 1.3 && text.length < 100
+    const division = regulation && divisionTitle.exec(text);
+    const item = regulation && /^\d{1,3}[.)]\s/.exec(text);
+    const heading = division
+      ? division[1] === '장'
         ? '## '
-        : (ratio >= 1.13 && text.length < 90) || numbered.has(line)
-          ? large
-            ? '### '
-            : '## '
-          : /^[□■]\s*\S/.test(text) && text.length < 60
-            ? '#### '
-            : '';
+        : '### '
+      : regulation && articleTitle.test(text)
+        ? '#### '
+        : item
+          ? ''
+          : ratio >= 1.3 && text.length < 100
+            ? '## '
+            : (ratio >= 1.13 && text.length < 90) || numbered.has(line)
+              ? large
+                ? '### '
+                : '## '
+              : /^[□■]\s*\S/.test(text) && text.length < 60
+                ? '#### '
+                : '';
     const prev = lines[i - 1];
     const before = texts[i - 1] ?? '';
     const samePage = prev?.page === line.page;
@@ -227,6 +246,17 @@ export function pdfMarkdown(rows: PdfLine[]) {
       if (space) addRun(runs, space, false);
     } else {
       flush();
+      indent = '';
+      if (item) {
+        // PDF의 가로 좌표를 상위 목록 번호 너비에 맞는 Markdown 들여쓰기로 변환한다.
+        while (listLevels.length && line.x <= listLevels.at(-1)!.x + normal * 0.75) {
+          listLevels.pop();
+        }
+        indent = ' '.repeat(listLevels.reduce((sum, level) => sum + level.width, 0));
+        listLevels.push({ x: line.x, width: item[0].length });
+      } else {
+        listLevels.length = 0;
+      }
       prefix = heading;
       listStart = /^\d+[.)]\s/.test(text) && !heading ? line.x : undefined;
     }
