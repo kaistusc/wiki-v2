@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 
+import type { Draft } from '@/components/useDocumentSave';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
 import { parseMarkdown, slugify } from '@/lib/parseMarkdown';
 import { preparePdf, type PdfDraft, type PdfMode } from '@/lib/pdfImport';
@@ -10,11 +11,12 @@ import { escapeMarkdown } from '@/lib/pdfMarkdown';
 import { uploadFile } from '@/lib/upload';
 
 type Props = {
+  parent: string;
   allPages: { id: number; title: string; path: string }[];
-  onSave: (markdown: string) => Promise<void>;
+  onSave: (draft: Draft) => Promise<void>;
 };
 
-export default function PdfImport({ allPages, onSave }: Props) {
+export default function PdfImport({ allPages, onSave, parent }: Props) {
   const [mode, setMode] = useState<PdfMode>('original');
   const [file, setFile] = useState<File>();
   const [title, setTitle] = useState('');
@@ -43,8 +45,8 @@ export default function PdfImport({ allPages, onSave }: Props) {
   function titleError(value: string) {
     const path = slugify(value);
     if (!path || /[\r\n]/.test(value)) return '문서명에 문자나 숫자를 입력해주세요.';
-    if (['allpages', 'wanted'].includes(path) || allPages.some((page) => page.path === path))
-      return '같은 주소의 문서가 있습니다. 다른 문서명을 입력해주세요.';
+    if (['allpages', 'wanted'].includes(path))
+      return '예약된 주소입니다. 다른 문서명을 입력해주세요.';
     return '';
   }
 
@@ -55,17 +57,28 @@ export default function PdfImport({ allPages, onSave }: Props) {
       const { title: documentTitle, body } = parseMarkdown(markdown);
       const message = titleError(documentTitle);
       if (message) throw new Error(message);
-      setProgress('파일을 올리고 문서를 저장하는 중…');
-      const original = pdfUrl || (await uploadFile(file));
-      setPdfUrl(original);
-      const label = escapeMarkdown(file.name.replace(/[\r\n]/g, ' '));
-      let content = body;
-      if (draft.mode === 'original') {
-        const preview = jpgUrl || (await uploadFile(draft.preview));
-        setJpgUrl(preview);
-        content = `[![PDF 첫 페이지 미리보기](${preview})](${original})`;
-      }
-      await onSave(`# ${documentTitle}\n\n${content}\n\n---\n\n원본 PDF: [${label}](${original})`);
+      let original = pdfUrl;
+      let preview = jpgUrl;
+      await onSave({
+        title: documentTitle,
+        body: async () => {
+          setProgress('파일을 올리고 문서를 저장하는 중…');
+          try {
+            original ||= await uploadFile(file);
+            setPdfUrl(original);
+            const label = escapeMarkdown(file.name.replace(/[\r\n]/g, ' '));
+            let content = body;
+            if (draft.mode === 'original') {
+              preview ||= await uploadFile(draft.preview);
+              setJpgUrl(preview);
+              content = `[![PDF 첫 페이지 미리보기](${preview})](${original})`;
+            }
+            return `${content}\n\n---\n\n원본 PDF: [${label}](${original})`;
+          } finally {
+            setProgress('');
+          }
+        },
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : '문서를 저장하지 못했습니다.');
       window.scrollTo({ top: 0 });
@@ -250,6 +263,7 @@ export default function PdfImport({ allPages, onSave }: Props) {
       </div>
       {draft?.mode === 'markdown' && (
         <WikiEditorWrapper
+          contextPath={parent}
           storedContent={`# ${title}\n\n${draft.body}`}
           allPages={allPages}
           onSave={saveDocument}

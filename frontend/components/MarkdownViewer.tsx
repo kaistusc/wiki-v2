@@ -2,47 +2,17 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
+import './wikiTables.css';
+import type { TemplatePage } from '@/lib/templateSyntax';
+import { configureLinks } from '@/lib/configureLinks';
 import { restoreDateLines } from '@/lib/markdownDates';
-
-const previewableFile =
-  /\.(pdf|jpe?g|png|gif|webp|avif|bmp|ico|txt|json|mp3|wav|ogg|m4a|mp4|webm|m4v)$/i;
-
-function configureLinks(container: HTMLElement) {
-  for (const link of container.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-    const href = link.getAttribute('href')?.trim();
-    if (!href || href.startsWith('#')) {
-      link.removeAttribute('target');
-      continue;
-    }
-    if (link.protocol !== 'https:' && link.protocol !== 'http:') continue;
-
-    link.target = '_blank';
-    link.relList.remove('opener');
-    link.relList.add('noopener', 'noreferrer');
-
-    if (link.origin === window.location.origin && link.pathname.startsWith('/uploads/')) {
-      link.classList.add('wiki-attachment');
-      const paragraph = link.closest('p');
-      if (
-        /\.pdf$/i.test(link.pathname) &&
-        /^원본\s*PDF\s*:/i.test(paragraph?.textContent?.trim() ?? '')
-      ) {
-        paragraph?.classList.add('wiki-pdf-source');
-      }
-      if (previewableFile.test(link.pathname)) {
-        link.removeAttribute('download');
-      } else {
-        link.download = link.textContent?.trim() || '';
-      }
-    }
-  }
-}
 
 interface Props {
   content: string;
+  pages?: TemplatePage[];
 }
 
-export default function MarkdownViewer({ content }: Props) {
+export default function MarkdownViewer({ content, pages }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
 
@@ -51,9 +21,9 @@ export default function MarkdownViewer({ content }: Props) {
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    configureLinks(container);
+    configureLinks(container, pages);
     restoreDateLines(container);
-  }, [markup]);
+  }, [markup, pages]);
 
   useEffect(() => {
     const container = containerRef.current;

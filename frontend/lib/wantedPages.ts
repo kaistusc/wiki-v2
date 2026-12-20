@@ -1,3 +1,6 @@
+import { missingDocumentTitle } from './documentLink';
+import { templateCalls } from './templateSyntax';
+
 export function analyzeWantedPages(allPages: any[]) {
   const existingTitles = new Set(allPages.map((p) => p.title));
   const existingPaths = new Set(allPages.map((p) => decodeURIComponent(p.path)));
@@ -28,7 +31,10 @@ export function analyzeWantedPages(allPages: any[]) {
     const mdLinkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
     let mdMatch;
     while ((mdMatch = mdLinkRegex.exec(content)) !== null) {
-      const target = decodeURIComponent(mdMatch[2].trim());
+      const href = mdMatch[2].trim();
+      const missing = missingDocumentTitle(href);
+      if (!missing && href.startsWith('/docs/')) continue;
+      const target = missing ?? decodeURIComponent(href);
 
       const isInvalidTarget =
         target.startsWith('http') ||
@@ -45,12 +51,7 @@ export function analyzeWantedPages(allPages: any[]) {
       }
     }
 
-    // (* 틀:TemplateName) 형식
-    const templateRegex = /\(\*\s*(틀:[^|)]+)/g;
-    let tempMatch;
-    while ((tempMatch = templateRegex.exec(content)) !== null) {
-      const targetTemplate = tempMatch[1].trim();
-
+    for (const { title: targetTemplate } of templateCalls(content)) {
       if (!existingTitles.has(targetTemplate) && !existingPaths.has(targetTemplate)) {
         if (!wantedTemplates.has(targetTemplate)) wantedTemplates.set(targetTemplate, []);
         if (!wantedTemplates.get(targetTemplate)!.includes(page.title)) {

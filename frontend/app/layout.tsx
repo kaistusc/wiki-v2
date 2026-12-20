@@ -3,8 +3,9 @@ import Image from 'next/image';
 import { Inter } from 'next/font/google';
 
 import './globals.css';
+import './categories.css';
 
-import { buildTree, NavNode } from '@/lib/buildTree';
+import SpaceNavigation from '@/components/SpaceNavigation';
 import { fetchAllPages } from '@/lib/wiki';
 import { PagePermissionProvider } from '@/components/PagePermissions';
 import Link from '@/components/WikiLink';
@@ -24,37 +25,23 @@ export const metadata: Metadata = {
   description: 'KAIST Encyclopedia',
 };
 
-function Tree({ node }: { node: NavNode }) {
-  return (
-    <ul className="pl-0 list-none m-0">
-      {node.children.map((c) => (
-        <li key={c.name} className="mb-1">
-          {c.path ? (
-            <Link
-              href={`/docs/${c.path}`}
-              className="text-[#0745AD] hover:text-[#063A8F] hover:underline text-[12px] leading-[14px] block py-[1px]"
-            >
-              {c.title ?? c.name}
-            </Link>
-          ) : (
-            // [Color] Danger: #BB0001 (Hover: #9F0001 - Danger Dark)
-            <Link
-              href={`/write?title=${encodeURIComponent(c.name)}`}
-              className="text-[#BB0001] hover:text-[#9F0001] hover:underline text-[14px] leading-[18px] block py-[1px]"
-            >
-              {c.name}
-            </Link>
-          )}
-          {c.children.length > 0 && (
-            <div className="pl-3 border-l border-[#A7D7F9] ml-1 mt-1">
-              <Tree node={c} />
-            </div>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
+const toolGroups = [
+  {
+    label: '작성 및 출력',
+    links: [
+      ['/write', '새 문서 만들기'],
+      ['/upload', '파일 올리기'],
+    ],
+    print: true,
+  },
+  {
+    label: '틀',
+    links: [
+      ['/templates', '틀 모아보기'],
+      ['/templates/new', '새 틀 만들기'],
+    ],
+  },
+];
 
 export default async function RootLayout({
   children,
@@ -62,7 +49,10 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const pages = await fetchAllPages();
-  const tree = buildTree(pages);
+  const featured = (process.env.WIKI_FEATURED_CATEGORIES ?? '')
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean);
 
   return (
     <html lang="ko" className="h-full">
@@ -72,9 +62,9 @@ export default async function RootLayout({
         {/* 시작!!*/}
         <div className="flex w-full min-h-screen relative items-start">
           {/* 좌측 사이드바 */}
-          <aside className="w-[11em] shrink-0 pt-6 px-4 hidden md:block relative z-10">
+          <aside className="w-[13em] shrink-0 pt-6 px-4 hidden md:block relative z-10">
             {/* 로고 */}
-            <div className="mb-12 text-center">
+            <div className="mb-7 text-center">
               <Link href="/" className="block group">
                 <Image
                   src="/logo.png"
@@ -87,50 +77,36 @@ export default async function RootLayout({
               </Link>
             </div>
 
-            {/* 메뉴 */}
-            <div className="mb-6">
-              {/* [Color] Border: #A3A9B1 (Gray 300) */}
-              <h3 className="text-xs font-bold text-[#54595D] mb-2 pb-1 uppercase tracking-tighter cursor-default ml-1">
-                문서 목록
-              </h3>
-              <nav className="ml-2">
-                <Tree node={tree} />
-              </nav>
-            </div>
+            <SpaceNavigation featured={featured} pages={pages} />
 
-            <div className="mb-6">
-              <h3 className="text-xs font-bold text-[#54595D] mb-2 pb-1 uppercase tracking-tighter cursor-default ml-1">
+            <nav aria-labelledby="wiki-tools" className="mb-6 ml-1 text-xs">
+              <h3 id="wiki-tools" className="border-b border-[#c8ccd1] pb-1 font-bold">
                 도구
               </h3>
-              <ul className="text-[12px] leading-[14px] text-[#0745AD] ml-2">
-                <li className="mb-1">
-                  <Link href="/write" className="hover:underline">
-                    새 문서 만들기
-                  </Link>
-                </li>
-                <li className="mb-1">
-                  <Link href="/docs/allpages" className="hover:underline">
-                    전체 문서 목록
-                  </Link>
-                </li>
-                <li className="mb-1">
-                  <Link href="/upload" className="hover:underline">
-                    파일 올리기
-                  </Link>
-                </li>
-                <li className="mb-1">
-                  <Link href="/docs/wanted" className="hover:underline">
-                    작성이 필요한 문서
-                  </Link>
-                </li>
-              </ul>
-            </div>
+              {toolGroups.map(({ label, links, print }) => (
+                <section key={label} className="mt-3">
+                  <h4 className="mb-1 font-semibold text-[#54595D]">{label}</h4>
+                  <ul className="ml-1 space-y-1 text-[#0745AD]">
+                    {links.map(([href, text]) => (
+                      <li key={href}>
+                        <Link href={href} className="hover:underline">
+                          {text}
+                        </Link>
+                      </li>
+                    ))}
+                    {print && <li id="wiki-print-tool" className="empty:hidden" />}
+                  </ul>
+                </section>
+              ))}
+            </nav>
           </aside>
 
-          {}
           <div className="flex-1 min-w-0 pt-4 pr-4 pb-10">
             {/* 로그인 */}
             <div className="flex justify-end gap-3 text-xs text-[#0745AD] mb-2 px-2 ">
+              <Link href="/categories" className="mr-auto md:hidden">
+                전체 분류 모아보기
+              </Link>
               <WikiLoginButton allPages={pages} />
             </div>
 
@@ -139,7 +115,7 @@ export default async function RootLayout({
               <div className="flex flex-col-reverse lg:flex-row items-end relative">
                 <WikiTabs />
                 <div className="mb-1 relative z-20">
-                  <SearchBar />
+                  <SearchBar pages={pages} />
                 </div>
               </div>
 

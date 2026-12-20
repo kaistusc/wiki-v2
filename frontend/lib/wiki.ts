@@ -2,9 +2,26 @@
 
 import { cookies } from 'next/headers';
 
+import { prepareCategoryHistory } from './categoryHistory';
+import {
+  membershipChanges,
+  storedBody,
+  visibleBody,
+  organization,
+  categoryIndex,
+  categoryBranch,
+  categoryName,
+  parentPath,
+  pageTags,
+  pageCategory,
+  validCategory,
+  type Organization,
+} from './organization';
+import { findDocumentConflict } from './documentConflict';
+import { pageAccess } from './pageAccess';
 import { pool } from './db';
 import { formatDeleteTimestamp } from './time';
-import { extractDescription } from './parseMarkdown';
+import { extractDescription, slugify } from './parseMarkdown';
 
 const API = process.env.WIKI_API!;
 const READ_TOKEN = process.env.WIKI_READ_TOKEN ?? '';
@@ -85,16 +102,23 @@ export async function getWikiPage(path: string, locale = 'en') {
     { auth: 'public' }
   );
 
-  return data.data.pages.singleByPath;
+  const page = data.data.pages.singleByPath;
+  if (page && pageCategory(page.title)) {
+    page.content = visibleBody(page.title, page.content);
+    if (!page.content) page.render = '';
+  }
+  return page;
 }
 
 type WikiPage = {
+  tags?: string[];
   id: number;
   path: string;
   title: string;
 };
 
 export type WikiRevisionMetaInput = {
+  organization?: Organization;
   editMessage?: string | null;
   isMinor?: boolean;
 
@@ -111,6 +135,7 @@ export async function fetchAllPages(): Promise<WikiPage[]> {
     query ($locale: String!) {
       pages {
         list(locale: $locale, orderBy: PATH) {
+          tags
           id
           path
           title
@@ -316,13 +341,7 @@ async function waitForRevisionAfterUpdate({
       return latest;
     }
 
-    const changed = history.trail.find((item) => item.versionId !== previousLatestVersionId);
-
-    if (changed) {
-      console.log('[waitForRevisionAfterUpdate] picked changed revision:', changed);
-      return changed;
-    }
-
+    // 기존 판에 새 편집의 메타데이터가 연결되지 않도록 최신 판이 바뀔 때까지 기다린다.
     await sleep(delayMs);
   }
 
@@ -390,14 +409,53 @@ export async function getWikiRevisionMetas(pageId: number): Promise<
   }
 }
 
-export async function updateWikiPageWithPath(
+async function updateWikiPageWithPath(...args: Parameters<typeof persistPage>) {
+  const [id, title, , path] = args;
+  const current = (await getPageContentById(id)).data?.pages?.single;
+  if (!current) throw new Error('문서를 찾을 수 없습니다.');
+  if (
+    current.title.startsWith('틀:') ||
+    title.startsWith('틀:') ||
+    current.path.startsWith('틀:') ||
+    path.startsWith('틀:')
+  ) {
+    if (
+      !(await pageAccess(current.path)).canEdit ||
+      (current.path !== path && !(await pageAccess(path)).canEdit)
+    )
+      throw new Error('틀 편집 권한이 없습니다.');
+    if (path.startsWith('__trash__/')) throw new Error('틀 삭제는 삭제 화면을 이용하세요.');
+  }
+  const meta = args[5];
+  if (meta && meta.previousContentForByteDiff === undefined)
+    args[5] = { ...meta, previousContentForByteDiff: current.content };
+  args[6] = pageTags(
+    current.tags.map((t: { tag: string }) => t.tag),
+    meta?.organization
+  );
+  args[7] = current;
+  return persistPage(...args);
+}
+
+async function persistPage(
   id: number,
   title: string,
   content: string,
   path: string,
   locale = 'en',
-  revisionMeta?: WikiRevisionMetaInput
+  revisionMeta?: WikiRevisionMetaInput,
+  tags: string[] = [],
+  previous?: Omit<WikiPage, 'tags'> & { tags?: { tag: string }[] }
 ) {
+  const before = previous && { ...previous, tags: previous.tags?.map((t) => t.tag) };
+  const { summary, events } = membershipChanges(before, { id, title, path, tags });
+  const record = await prepareCategoryHistory(id, events);
+  if (summary && revisionMeta && !path.startsWith('__trash__/')) {
+    revisionMeta = {
+      ...revisionMeta,
+      editMessage: [revisionMeta.editMessage, summary].filter(Boolean).join(' / '),
+    };
+  }
   console.log('[updateWikiPageWithPath] CALLED:', {
     id,
     title,
@@ -473,10 +531,10 @@ export async function updateWikiPageWithPath(
     {
       id,
       title,
-      content,
+      content: storedBody(title, content),
       path,
       locale,
-      tags: [],
+      tags,
       description: autoDescription,
       editor: 'markdown',
       isPrivate: false,
@@ -493,9 +551,10 @@ export async function updateWikiPageWithPath(
       result,
       errors: updateRes?.errors,
     });
-    return updateRes;
+    throw new Error(result?.message || updateRes?.errors?.[0]?.message || '문서 변경 실패');
   }
 
+  await record?.();
   if (updateRes?.errors?.length) {
     console.warn(
       '[updateWikiPageWithPath] GraphQL returned errors but update succeeded:',
@@ -619,7 +678,16 @@ async function waitForNewWikiRevision({
   return null;
 }
 
-export async function createWikiPage(title: string, path: string, content: string, locale = 'en') {
+async function createWikiPage(
+  title: string,
+  path: string,
+  content: string,
+  tags: string[],
+  locale = 'en'
+) {
+  if ((title.startsWith('틀:') || path.startsWith('틀:')) && !(await pageAccess(path)).canCreate) {
+    throw new Error('틀 생성 권한이 없습니다.');
+  }
   const placeholderContent = '<!-- initial placeholder -->';
 
   console.log('[createWikiPage] CALLED:', {
@@ -671,7 +739,7 @@ export async function createWikiPage(title: string, path: string, content: strin
       path,
       content: placeholderContent,
       locale,
-      tags: [],
+      tags,
       description: '',
       editor: 'markdown',
       isPrivate: false,
@@ -710,11 +778,19 @@ export async function createWikiPage(title: string, path: string, content: strin
 
   console.log('[createWikiPage] now update placeholder page with real content');
 
-  const updateRes = await updateWikiPageWithPath(createdPage.id, title, content, path, locale, {
-    editMessage: '신규 문서 생성',
-    isMinor: false,
-    previousContentForByteDiff: '',
-  });
+  const updateRes = await persistPage(
+    createdPage.id,
+    title,
+    content,
+    path,
+    locale,
+    {
+      editMessage: '신규 문서 생성',
+      isMinor: false,
+      previousContentForByteDiff: '',
+    },
+    tags
+  );
 
   const saved = updateRes?.data?.pages?.update?.responseResult;
   if (!saved?.succeeded) {
@@ -753,35 +829,103 @@ export async function listPages() {
   );
 }
 
-export async function updatePageAndChildren(
-  pageId: number,
-  oldPath: string,
-  newPath: string,
-  title: string,
+type PathMove = { id: number; from: string; to: string };
+
+async function movePage({ id, from, to }: PathMove) {
+  const current = (await getPageContentById(id)).data?.pages?.single;
+  if (current?.path !== from) throw new Error('문서 경로가 변경되었습니다. 다시 확인해 주세요.');
+  const response = await gql(
+    `mutation MovePage($id: Int!, $path: String!) {
+      pages {
+        move(id: $id, destinationPath: $path, destinationLocale: "en") {
+          responseResult { succeeded message }
+        }
+      }
+    }`,
+    { id, path: to },
+    { auth: 'required' }
+  );
+  const result = response?.data?.pages?.move?.responseResult;
+  if (!result?.succeeded)
+    throw new Error(result?.message || response?.errors?.[0]?.message || '문서 이동 실패');
+}
+
+// Wiki.js는 update에서 본문을 저장한 뒤 경로를 변경한다. 먼저 이동하고 실패하면 역순으로 복구한다.
+async function saveRenamedPage(
+  source: Omit<WikiPage, 'tags'> & { tags?: { tag: string }[] },
+  destination: WikiPage,
   content: string,
-  revisionMeta?: WikiRevisionMetaInput
+  revision: WikiRevisionMetaInput
 ) {
-  if (oldPath === newPath) {
-    await updateWikiPageWithPath(pageId, title, content, newPath, 'en', revisionMeta);
-    return;
-  }
-
-  await updateWikiPageWithPath(pageId, title, content, newPath, 'en', revisionMeta);
-
-  const listRes = await listPages();
-  const pages = listRes?.data?.pages?.list ?? [];
-
-  const children = pages.filter((p: any) => p.path.startsWith(oldPath + '/'));
-
-  for (const child of children) {
-    const pageRes = await getPageContentById(child.id);
-    const childPage = pageRes?.data?.pages?.single;
-
-    if (!childPage) continue;
-
-    const newChildPath = newPath + child.path.slice(oldPath.length);
-
-    await updateWikiPageWithPath(child.id, childPage.title, childPage.content, newChildPath);
+  const overwrite = source.id !== destination.id;
+  if (
+    destination.path.startsWith(source.path + '/') ||
+    source.path.startsWith(destination.path + '/')
+  )
+    return { error: '상위 문서와 하위 문서 사이에는 덮어쓸 수 없습니다.' };
+  if (overwrite && !(await pageAccess(source.path)).canDelete)
+    return { error: '원본 문서를 휴지통으로 옮길 권한이 없습니다.' };
+  const list = await listPages();
+  const pages: WikiPage[] = list?.data?.pages?.list;
+  if (list?.errors?.length || !Array.isArray(pages))
+    return { error: '하위 문서 목록을 확인하지 못했습니다.' };
+  const paths = new Set(pages.map((p) => p.path));
+  const moves: PathMove[] = pages
+    .filter((p) => p.path.startsWith(source.path + '/'))
+    .map((p) => ({
+      id: p.id,
+      from: p.path,
+      to: destination.path + p.path.slice(source.path.length),
+    }));
+  const collision = moves.find((m) => paths.has(m.to));
+  if (collision) return { error: '같은 경로에 하위 문서가 있습니다. /' + collision.to };
+  moves.push({
+    id: source.id,
+    from: source.path,
+    to: overwrite
+      ? '__trash__/' + source.path + '__merged__' + source.id + '-' + Date.now()
+      : destination.path,
+  });
+  const removal = overwrite
+    ? await prepareCategoryHistory(
+        source.id,
+        membershipChanges(
+          { ...source, tags: source.tags?.map((t) => t.tag) },
+          { ...source, tags: [] }
+        ).events
+      )
+    : undefined;
+  const completed: PathMove[] = [];
+  try {
+    for (const move of moves) {
+      await movePage(move);
+      completed.push(move);
+    }
+    const current = (await getPageContentById(destination.id)).data?.pages?.single;
+    if (current?.path !== destination.path || !(await pageAccess(destination.path)).canEdit)
+      throw new Error('대상 문서의 경로나 권한이 변경되었습니다.');
+    await updateWikiPageWithPath(
+      destination.id,
+      destination.title,
+      content,
+      destination.path,
+      'en',
+      revision
+    );
+    await removal?.();
+    return { path: destination.path };
+  } catch (error) {
+    const failed: string[] = [];
+    for (const { id, from, to } of completed.reverse()) {
+      try {
+        await movePage({ id, from: to, to: from });
+      } catch {
+        failed.push(from);
+      }
+    }
+    if (failed.length)
+      return { error: '저장 실패 후 다음 경로를 복구하지 못했습니다. ' + failed.join(', ') };
+    return { error: error instanceof Error ? error.message : '문서를 이동하지 못했습니다.' };
   }
 }
 
@@ -791,6 +935,7 @@ export async function getPageContentById(id: number) {
     query ($id: Int!) {
       pages {
         single(id: $id) {
+          tags { tag }
           id
           title
           path
@@ -812,12 +957,16 @@ export async function getPageContentById(id: number) {
     console.error('[getPageContentById] GraphQL errors:', res.errors);
   }
 
-  console.log(`[getPageContentById] fetched page ID ${id}:`, res?.data?.pages?.single);
+  const page = res?.data?.pages?.single;
+  if (page && pageCategory(page.title)) page.content = visibleBody(page.title, page.content);
 
   return res;
 }
 
 export async function deleteWikiPage(pageId: number) {
+  const page = (await getPageContentById(pageId)).data?.pages?.single;
+  if (!page || !(await pageAccess(page.path)).canDelete)
+    throw new Error('문서를 삭제할 권한이 없습니다.');
   return gql(
     `
     mutation ($id: Int!) {
@@ -842,11 +991,22 @@ export async function softDeleteWikiPage(pageId: number, currentPath: string) {
   const pageRes = await getPageContentById(pageId);
   const page = pageRes.data.pages.single;
 
-  return updateWikiPageWithPath(pageId, page.title, page.content, trashPath, 'en', {
-    editMessage: '문서 삭제',
-    isMinor: false,
-    previousContentForByteDiff: page.content,
-  });
+  if (!page || page.path !== currentPath || !(await pageAccess(page.path)).canDelete)
+    throw new Error('문서를 삭제할 권한이 없습니다.');
+  return persistPage(
+    pageId,
+    page.title,
+    page.content,
+    trashPath,
+    'en',
+    {
+      editMessage: '문서 삭제',
+      isMinor: false,
+      previousContentForByteDiff: page.content,
+    },
+    page.tags.map((t: { tag: string }) => t.tag),
+    page
+  );
 }
 
 export async function fetchRecentPages(limit = 5): Promise<any[]> {
@@ -975,6 +1135,7 @@ export type WikiPageVersion = {
 };
 
 export type WikiPageHistory = {
+  categoryChanges?: WikiPageHistoryItem[];
   total: number;
   trail: WikiPageHistoryItem[];
 };
@@ -1299,7 +1460,10 @@ export async function getWikiPageVersion(
     { auth: 'public' }
   );
 
-  return res?.data?.pages?.version ?? null;
+  const version = res?.data?.pages?.version;
+  if (version && pageCategory(version.title))
+    version.content = visibleBody(version.title, version.content);
+  return version ?? null;
 }
 
 export async function checkPageWasDeleted(targetPath: string): Promise<boolean> {
@@ -1318,4 +1482,137 @@ export async function checkPageWasDeleted(targetPath: string): Promise<boolean> 
   const trashPrefix = `__trash__/${targetPath}__deleted__`;
 
   return pages.some((p: { path: string }) => p.path.startsWith(trashPrefix));
+}
+
+export async function saveDocument(
+  title: string,
+  parent: string,
+  content: string,
+  options: {
+    organization?: Organization;
+    sourceId?: number;
+    sourcePath?: string;
+    overwriteId?: number;
+    editMessage?: string | null;
+    isMinor?: boolean;
+  }
+) {
+  const { sourceId, sourcePath, overwriteId } = options;
+  if (!content.trim() && !pageCategory(title)) return { error: '본문을 입력해 주세요.' };
+  if (
+    parent &&
+    parent.split('/').some((part) => !part || part === '__trash__' || part === '.' || part === '..')
+  )
+    return { error: '상위 문서 경로가 올바르지 않습니다.' };
+  if (title.startsWith('분류:') && !validCategory(pageCategory(title)))
+    return { error: '유효한 분류 이름을 입력해 주세요.' };
+  const source =
+    sourceId === undefined ? null : (await getPageContentById(sourceId)).data?.pages?.single;
+  if (sourceId !== undefined) {
+    if (!source || source.path !== sourcePath)
+      return { error: '원본 문서의 위치가 변경되었습니다. 문서를 다시 확인해 주세요.' };
+    if (!(await pageAccess(source.path)).canEdit)
+      return { error: '원본 문서를 편집할 권한이 없습니다.' };
+  }
+  const moved = source && parentPath(source.path) !== parent;
+  if (
+    moved &&
+    (!(await pageAccess(source.path)).canMove ||
+      parent === source.path ||
+      parent.startsWith(source.path + '/'))
+  )
+    return { error: '이 위치로 문서를 옮길 수 없습니다.' };
+  const unchanged = source?.title === title && !moved;
+  const slug = slugify(title);
+  if (!unchanged && (!slug || slug === '틀:' || (!parent && ['allpages', 'wanted'].includes(slug))))
+    return { error: '유효한 문서 이름을 입력하세요.' };
+  const path: string = unchanged ? source.path : parent ? parent + '/' + slug : slug;
+  if (moved && !(await pageAccess(path)).canCreate)
+    return { error: '새 경로에 문서를 만들 권한이 없습니다.' };
+  const revision = {
+    organization: options.organization,
+    editMessage: options.editMessage?.trim() || null,
+    isMinor: options.isMinor ?? false,
+  };
+  const findExisting = async () =>
+    findDocumentConflict(await fetchAllPages(), title, parent, sourceId);
+  const conflict = async (page: WikiPage) => ({
+    conflict: { ...page, canEdit: (await pageAccess(page.path)).canEdit },
+  });
+  const pages = unchanged && !pageCategory(title) ? [] : await fetchAllPages();
+  const page = unchanged ? undefined : findDocumentConflict(pages, title, parent, sourceId);
+  const category = pageCategory(page?.title ?? title);
+  if (!content.trim() && !category) return { error: '본문을 입력해 주세요.' };
+  if (category && options.organization?.categories.length) {
+    const branch = categoryBranch(categoryIndex(pages), category);
+    if (options.organization.categories.some((n) => branch.has(categoryName(n))))
+      return { error: '현재 분류와 하위 분류는 상위 분류로 지정할 수 없습니다.' };
+  }
+  if (page) {
+    if (page.id !== overwriteId || !(await pageAccess(page.path)).canEdit) return conflict(page);
+    const overwriteRevision = { ...revision, editMessage: revision.editMessage || '문서 덮어쓰기' };
+    if (source) return saveRenamedPage(source, page, content, overwriteRevision);
+    await updateWikiPageWithPath(page.id, page.title, content, page.path, 'en', overwriteRevision);
+    return { path: page.path };
+  }
+  if (overwriteId !== undefined)
+    return { error: '기존 문서가 변경되었습니다. 다시 저장해 주세요.' };
+  if (source) {
+    if (source.path !== path)
+      return saveRenamedPage(source, { id: source.id, path, title }, content, revision);
+    await updateWikiPageWithPath(source.id, title, content, path, 'en', revision);
+    return { path };
+  }
+  if (!(await pageAccess(path)).canCreate)
+    return { error: '이 위치에 문서를 만들 권한이 없습니다.' };
+  const response = await createWikiPage(title, path, content, pageTags([], options.organization));
+  const result = response?.data?.pages?.create?.responseResult;
+  if (result?.succeeded) return { path };
+  const concurrent = await findExisting();
+  if (concurrent) return conflict(concurrent);
+  return { error: String(result?.message ?? '문서를 만들지 못했습니다.') };
+}
+
+export async function changeMembership(id: number, path: string, add: string[], remove: string[]) {
+  if (path.startsWith('__trash__/') || !(await pageAccess(path)).canEdit)
+    return { error: '선택한 문서를 편집할 권한이 없습니다.' };
+  const current = (await getPageContentById(id)).data?.pages?.single;
+  if (!current || current.path !== path)
+    return { error: '문서가 변경되었습니다. 새로고침해 주세요.' };
+  const tags: string[] = current.tags.map((t: { tag: string }) => t.tag);
+  const before = organization(tags);
+  const categories = new Set(before.categories);
+  for (const n of remove) categories.delete(categoryName(n));
+  for (const n of add) {
+    const name = categoryName(n);
+    if (!validCategory(name)) return { error: '분류 이름을 확인해 주세요.' };
+    categories.add(name);
+  }
+  const added = [...categories].filter((n) => !before.categories.includes(n));
+  const removed = before.categories.filter((n) => !categories.has(n));
+  const category = pageCategory(current.title);
+  if (category && added.length) {
+    const pages = await fetchAllPages();
+    if (!pages.some((p) => p.id === id))
+      return { error: '분류 정보를 확인할 수 없습니다. 다시 시도해 주세요.' };
+    const excluded = categoryBranch(categoryIndex(pages), category);
+    if (added.some((n) => excluded.has(n)))
+      return { error: '현재 분류와 하위 분류는 상위 분류로 지정할 수 없습니다.' };
+  }
+  if (added.length || removed.length) {
+    await persistPage(
+      id,
+      current.title,
+      current.content,
+      path,
+      'en',
+      {
+        isMinor: false,
+        previousContentForByteDiff: current.content,
+      },
+      pageTags(tags, { ...before, categories: [...categories] }),
+      current
+    );
+  }
+  return { success: true };
 }

@@ -7,8 +7,9 @@ import PdfImport from '@/app/upload/PdfImport';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
 import PermissionCheckingView from '@/components/PermissionCheckingView';
 import PermissionDeniedView from '@/components/PermissionDeniedView';
-import { createWikiPage } from '@/lib/wiki';
-import { parseMarkdown, slugify } from '@/lib/parseMarkdown';
+import { useDocumentSave } from '@/components/useDocumentSave';
+
+import TemplateForm from '../templates/new/TemplateForm';
 
 type PermissionState = 'idle' | 'checking' | 'allowed' | 'denied' | 'error';
 
@@ -20,34 +21,26 @@ type PermissionResponse = {
   message?: string;
 };
 
-function isUnauthorizedMessage(message: string) {
-  const normalized = message.toLowerCase();
-
-  return (
-    normalized.includes('로그인이 필요') ||
-    normalized.includes('not authorized') ||
-    normalized.includes('unauthorized') ||
-    normalized.includes('권한')
-  );
-}
-
 export default function ClientPage({
   allPages,
   prefillTitle,
+  templateMode = false,
   importPdf = false,
 }: {
   allPages: { id: number; title: string; path: string }[];
   prefillTitle?: string;
+  templateMode?: boolean;
   importPdf?: boolean;
 }) {
   const router = useRouter();
+  const [parent, setParent] = useState('');
 
   const [permissionState, setPermissionState] = useState<PermissionState>('idle');
 
   const [permissionMessage, setPermissionMessage] = useState('새 문서를 만들 권한이 없습니다.');
 
   const markdown = prefillTitle
-    ? `# ${prefillTitle}\n본문을 작성해주세요!`
+    ? '# ' + prefillTitle + '\n' + (prefillTitle.startsWith('분류:') ? '' : '본문을 작성해주세요!')
     : '# 새 문서 만들기\n본문을 작성해주세요!';
 
   useEffect(() => {
@@ -105,52 +98,13 @@ export default function ClientPage({
     };
   }, []);
 
-  const handleSave = async (markdownForStorage: string) => {
-    try {
-      if (permissionState !== 'allowed') {
-        setPermissionMessage('새 문서를 만들 권한이 없습니다.');
-        setPermissionState('denied');
-        return;
-      }
-
-      const { title, body } = parseMarkdown(markdownForStorage);
-      const slug = slugify(title);
-
-      const res = await createWikiPage(title, slug, body);
-
-      const result = res?.data?.pages?.create?.responseResult;
-
-      if (result?.succeeded) {
-        window.location.href = `/docs/${slug}`;
-        return;
-      }
-
-      const message = result?.message ?? '페이지 생성 실패';
-
-      if (isUnauthorizedMessage(message)) {
-        setPermissionMessage('새 문서를 만들 권한이 없습니다.');
-        setPermissionState('denied');
-        return;
-      }
-
-      console.error(res);
-      alert(message);
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : '페이지 생성 중 오류가 발생했습니다.';
-
-      if (isUnauthorizedMessage(message)) {
-        setPermissionMessage(
-          message.includes('로그인')
-            ? '새 문서를 만들려면 로그인이 필요합니다.'
-            : '새 문서를 만들 권한이 없습니다.'
-        );
-        setPermissionState('denied');
-        return;
-      }
-
-      alert(message);
-    }
-  };
+  const { handleSave, saveDraft, dialog, settings } = useDocumentSave(
+    allPages,
+    parent,
+    undefined,
+    prefillTitle,
+    templateMode || prefillTitle?.startsWith('틀:') ? undefined : setParent
+  );
 
   if (permissionState === 'idle' || permissionState === 'checking') {
     return <PermissionCheckingView message="문서 생성 권한을 확인하는 중..." />;
@@ -167,14 +121,34 @@ export default function ClientPage({
     );
   }
 
-  if (importPdf) return <PdfImport allPages={allPages} onSave={handleSave} />;
+  if (templateMode || prefillTitle?.startsWith('틀:'))
+    return (
+      <>
+        {dialog}
+        {settings}
+        <TemplateForm pages={allPages} initialTitle={prefillTitle ?? ''} onSave={handleSave} />
+      </>
+    );
+  if (importPdf)
+    return (
+      <>
+        {dialog}
+        {settings}
+        <PdfImport parent={parent} allPages={allPages} onSave={saveDraft} />
+      </>
+    );
 
   return (
-    <WikiEditorWrapper
-      storedContent={markdown}
-      allPages={allPages}
-      onSave={handleSave}
-      isNewPage={true}
-    />
+    <>
+      {dialog}
+      {settings}
+      <WikiEditorWrapper
+        contextPath={parent}
+        storedContent={markdown}
+        allPages={allPages}
+        onSave={handleSave}
+        isNewPage={true}
+      />
+    </>
   );
 }

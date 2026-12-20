@@ -92,6 +92,12 @@ body {
   list-style-type: decimal;
 }
 
+.wiki-prose li > ol {
+  list-style-type: decimal;
+  padding-inline-start: 1.8em;
+  margin-block: 0.35em;
+}
+
 .wiki-prose > ul {
   list-style-type: disc;
 }
@@ -239,4 +245,480 @@ body {
 
 :is(.toastui-editor-contents, .wiki-prose) ol.wiki-date-line > li::before {
   content: none;
+}
+
+.wiki-prose a.wiki-missing-template {
+  color: #b32424;
+}
+
+/* Visual templates and their editor */
+.vt-ui {
+  color: #202122;
+  font-size: 14px;
+}
+.vt-bar,
+.vt-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vt-tools {
+  margin: 10px 0;
+}
+.vt-bar {
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid #a2a9b1;
+}
+.vt-ui h1,
+.vt-ui h2 {
+  font-size: 22px;
+  font-weight: 650;
+}
+.vt-ui h3 {
+  font-size: 17px;
+  font-weight: bold;
+  margin: 16px 0 8px;
+}
+.vt-ui p {
+  margin: 6px 0;
+  color: #54595d;
+}
+.vt-ui small {
+  font-size: 12px;
+  color: #54595d;
+  font-weight: 400;
+}
+.vt-ui a {
+  color: #36c;
+}
+.vt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.vt-grid > aside {
+  position: sticky;
+  top: 12px;
+  min-width: 0;
+  max-height: 76vh;
+  overflow: auto;
+}
+.vt-grid > div {
+  min-width: 0;
+}
+.vt-preview {
+  background: #f8f9fa;
+  border: 1px solid #c8ccd1;
+  padding: 12px;
+  margin: 10px 0;
+  overflow: auto;
+}
+.vt-card {
+  border: 1px solid #c8ccd1;
+  border-radius: 3px;
+  padding: 10px;
+  margin: 10px 0;
+  background: white;
+}
+.vt-card > .vt-tools:first-child {
+  margin: 0;
+}
+.vt-card summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.vt-ui :is(label, select):not(.vt-editor *) {
+  display: block;
+  font-weight: 600;
+  margin: 8px 0;
+}
+.vt-ui label > input:not([type]),
+.vt-ui select {
+  display: block;
+  border: 1px solid #72777d;
+  background: white;
+  border-radius: 2px;
+  font-weight: 400;
+  padding: 7px;
+  margin-top: 5px;
+  width: 100%;
+  min-width: 0;
+}
+.vt-ui select {
+  width: auto;
+}
+.vt-tools > button,
+.vt-bar > button,
+.vt-expand,
+.vt-edit-call {
+  padding: 6px 10px;
+  background: #f8f9fa;
+  color: #174679;
+  border: 1px solid #a2a9b1;
+  font-weight: 600;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.vt-tools > button:is(:hover, [aria-pressed='true']),
+.vt-bar > button:hover,
+.vt-edit-call:hover {
+  background: #eaf3ff;
+  color: #36c;
+  border-color: #36c;
+}
+.vt-expand {
+  flex: 1;
+  min-width: 105px;
+  text-align: left;
+  background: white;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.vt-expand[aria-expanded='true'] {
+  color: #36c;
+}
+.vt-bar > button.vt-primary {
+  background: #36c;
+  color: white;
+  border-color: #36c;
+  margin-left: auto;
+}
+.vt-ui button:disabled,
+.vt-tools button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.vt-edit-call {
+  margin: 8px 6px 0 0;
+}
+dialog.vt-ui,
+.vt-ui:has(> header #template-heading) {
+  padding: 0 18px 16px;
+}
+.vt-ui:has(> header #template-heading) > footer {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  border-top: 1px solid #a2a9b1;
+  z-index: 3;
+}
+.vt-editor .toastui-editor-defaultUI-toolbar {
+  padding: 0 4px;
+}
+.vt-editor .toastui-editor-defaultUI button {
+  box-sizing: border-box;
+}
+.vt-layout legend {
+  font-weight: 600;
+}
+.vt-layout button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wiki-prose:has(.vt-box) {
+  display: flow-root;
+  container-type: inline-size;
+}
+.vt-box {
+  --vt-line: #b4b4b4;
+  box-sizing: border-box;
+  border: 1px solid var(--vt-line);
+  background: #fafafa;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #151515;
+  overflow-wrap: anywhere;
+}
+.vt-side {
+  float: right;
+  clear: right;
+  width: 300px;
+  margin: 0 0 12px 16px;
+}
+.vt-full {
+  clear: both;
+  width: 100%;
+  margin: 14px 0;
+}
+.vt-full > .vt-row + .vt-row {
+  border-top: 1px solid #dedede;
+}
+.vt-full > .vt-kind-4 {
+  grid-template-columns: min(24%, 11rem) minmax(0, 1fr);
+}
+.vt-side > .vt-kind-4 > .vt-label {
+  border: 0;
+  background: transparent;
+}
+.vt-side > .vt-row > :is(div, strong) {
+  padding: 5px 8px;
+}
+.vt-row > div,
+.vt-row > strong {
+  padding: 8px 10px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.vt-row > div > :first-child {
+  margin-top: 0;
+}
+.vt-row > div > :last-child {
+  margin-bottom: 0;
+}
+.vt-row img {
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+}
+.vt-kind-0,
+.vt-kind-3 {
+  background: #ededed;
+  color: #111;
+  font-weight: bold;
+  text-align: center;
+}
+.vt-kind-0 {
+  font-size: 18px;
+}
+.vt-kind-1,
+.vt-kind-2 {
+  text-align: center;
+}
+.vt-kind-4 {
+  display: grid;
+  grid-template-columns: 30% minmax(0, 1fr);
+}
+.vt-kind-4 > .vt-label {
+  font-weight: 500;
+  background: #f2f2f2;
+  border-right: 1px solid var(--vt-line);
+  align-content: center;
+}
+.vt-box small {
+  font-size: 13px;
+  opacity: 0.8;
+}
+@media (max-width: 1000px) {
+  .vt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vt-grid > aside {
+    position: static;
+    max-height: none;
+  }
+}
+@container (max-width: 640px) {
+  .vt-side {
+    float: none;
+    width: 100%;
+    margin: 12px auto;
+  }
+}
+.vt-row table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: inherit;
+}
+.vt-row :is(th, td) {
+  border: 1px solid var(--vt-line);
+  padding: 5px 8px;
+  min-width: 4em;
+}
+.vt-row th {
+  background: #eaecf0;
+  color: #202122;
+}
+.vt-row :is(ul, ol) {
+  padding-left: 1.5em;
+  list-style: revert;
+}
+.vt-row :is(a, a:hover) {
+  text-decoration: underline;
+}
+.vt-row:is(.vt-kind-0, .vt-kind-3) :is(a, p) {
+  color: inherit;
+}
+.vt-row blockquote {
+  border-left: 3px solid var(--vt-line);
+  padding-left: 8px;
+}
+.vt-row pre {
+  overflow: auto;
+}
+.vt-ui .vt-preview .vt-box {
+  max-width: 100%;
+}
+.vt-preview .wiki-prose > .vt-side {
+  width: min(300px, 100%);
+  margin: 0 0 0 auto;
+  float: none;
+}
+.vt-branch[data-child='true'] {
+  border-left: 3px solid #a2a9b1;
+}
+.vt-add-child {
+  color: #36c;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 8px 0 2px;
+}
+.vt-add-child:hover {
+  text-decoration: underline;
+}
+.vt-tools.vt-tones button:first-child {
+  background: #ededed;
+  color: #111;
+}
+.vt-tools.vt-tones button:last-child {
+  background: #404040;
+  color: white;
+}
+.vt-tones button[aria-pressed='true'] {
+  outline: 2px solid #36c;
+  outline-offset: 2px;
+}
+.vt-tree {
+  overflow-x: auto;
+}
+.vt-tree > table {
+  width: 100%;
+  margin: 0;
+}
+.vt-tree > table > tbody > tr > th {
+  font-weight: 500;
+  width: 1%;
+  min-width: 6em;
+  text-align: center;
+  vertical-align: middle;
+  background: #ededed;
+  color: #111;
+}
+.vt-tree > table > tbody > tr > td {
+  vertical-align: middle;
+}
+.vt-tree > table > tbody > tr > td > :first-child {
+  margin-top: 0;
+}
+.vt-tree > table > tbody > tr > td > :last-child {
+  margin-bottom: 0;
+}
+.vt-dark > :is(.vt-kind-0, .vt-kind-3),
+.vt-dark > .vt-tree > table > tbody > tr > th {
+  background: #404040;
+  color: white;
+}
+
+.vt-dark > .vt-tree > table > tbody > tr > th a {
+  color: #cfe4ff;
+}
+.vt-row :is(.vt-label, th) strong {
+  font-weight: 750;
+}
+
+.vt-nav:not(.vt-dark) > .vt-kind-0 {
+  background: #ccf;
+  color: #222;
+  text-align: center;
+}
+.vt-nav > .vt-tree > table {
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: 0.92em;
+}
+.vt-nav > .vt-tree > table > tbody > tr > :is(th, td) {
+  border: none;
+  padding: 0.3em 0.65em;
+}
+.vt-nav:not(.vt-dark) > .vt-tree > table > tbody > tr > th {
+  background: #ddf;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.vt-nav > .vt-tree > table > tbody > tr:nth-child(even) > td {
+  background: #f7f7f7;
+}
+
+.wiki-prose .wiki-template-actions {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  font:
+    600 13px/1.4 system-ui,
+    sans-serif;
+  color: #54595d;
+  margin-inline-end: 0.5rem;
+  white-space: nowrap;
+  background: #ffffffd9;
+  border-radius: 4px;
+}
+.wiki-prose .wiki-template-actions > :is(a, [aria-disabled]) {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 28px;
+  color: #2453a6;
+  text-decoration: none;
+}
+.wiki-prose .wiki-template-actions > a[href$='?mode=delete'] {
+  color: #a32020;
+}
+.wiki-prose .wiki-template-actions > a:is(:hover, :focus-visible) {
+  background: #eaf3ff;
+  text-decoration: underline;
+}
+.wiki-prose .wiki-template-actions > [aria-disabled] {
+  color: #74787d;
+  cursor: not-allowed;
+}
+.vt-frame {
+  display: flex;
+  flex-direction: column;
+}
+.vt-frame.vt-full {
+  margin-block: 7px;
+}
+.vt-frame.vt-side {
+  margin-bottom: 6px;
+}
+.vt-frame > .vt-box {
+  float: none;
+  clear: none;
+  width: 100%;
+  margin: 0;
+}
+.wiki-prose .vt-frame > .wiki-template-actions,
+.wiki-prose > .wiki-template-actions {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  margin: 13px 0 0;
+  line-height: 14px;
+  background: transparent;
+}
+.wiki-prose .vt-frame > .wiki-template-actions > :is(a, [aria-disabled]),
+.wiki-prose > .wiki-template-actions > :is(a, [aria-disabled]) {
+  min-height: 14px;
+}
+
+@media print {
+  .wiki-prose .wiki-template-actions {
+    display: none;
+  }
+}
+
+.wiki-document .document-columns article .wiki-prose > :first-child {
+  margin-top: 0;
+}
+.wiki-document .document-side .wiki-prose > .vt-frame {
+  width: 100%;
+  float: none;
+  margin: 0;
+}
+.wiki-document .document-side .wiki-prose > .vt-frame + .vt-frame {
+  margin-top: 1rem;
 }

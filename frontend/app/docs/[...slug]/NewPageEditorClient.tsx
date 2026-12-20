@@ -6,8 +6,8 @@ import { useEffect, useMemo, useState } from 'react';
 import PermissionCheckingView from '@/components/PermissionCheckingView';
 import PermissionDeniedView from '@/components/PermissionDeniedView';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
-import { createWikiPage } from '@/lib/wiki';
-import { decodeSlug, parseMarkdown, slugify } from '@/lib/parseMarkdown';
+import { useDocumentSave } from '@/components/useDocumentSave';
+import { decodeSlug } from '@/lib/parseMarkdown';
 
 type PermissionState = 'idle' | 'checking' | 'allowed' | 'denied' | 'error';
 
@@ -18,17 +18,6 @@ type PermissionResponse = {
   canDelete: boolean;
   message?: string;
 };
-
-function isUnauthorizedMessage(message: string) {
-  const normalized = message.toLowerCase();
-
-  return (
-    normalized.includes('로그인이 필요') ||
-    normalized.includes('not authorized') ||
-    normalized.includes('unauthorized') ||
-    normalized.includes('권한')
-  );
-}
 
 export default function NewPageEditorClient({
   allPages,
@@ -57,9 +46,10 @@ export default function NewPageEditorClient({
   }, [params.slug]);
 
   const parentPath = slugList.join('/');
+  const [selectedParent, setParent] = useState(parentPath);
 
   const markdown = initialTitle
-    ? `# ${initialTitle}\n본문을 작성해주세요!`
+    ? '# ' + initialTitle + '\n' + (initialTitle.startsWith('분류:') ? '' : '본문을 작성해주세요!')
     : '# 새 문서 만들기\n본문을 작성해주세요!';
 
   useEffect(() => {
@@ -117,54 +107,13 @@ export default function NewPageEditorClient({
     };
   }, [parentPath]);
 
-  const handleSave = async (markdownForStorage: string) => {
-    try {
-      if (permissionState !== 'allowed') {
-        setPermissionMessage('이 위치에 새 문서를 만들 권한이 없습니다.');
-        setPermissionState('denied');
-        return;
-      }
-
-      const { title, body } = parseMarkdown(markdownForStorage);
-      const slug = slugify(title);
-
-      const newPath = parentPath ? `${parentPath}/${slug}` : slug;
-
-      const res = await createWikiPage(title, newPath, body);
-
-      const result = res?.data?.pages?.create?.responseResult;
-
-      if (result?.succeeded) {
-        window.location.href = `/docs/${newPath}`;
-        return;
-      }
-
-      const message = result?.message ?? '페이지 생성 실패';
-
-      if (isUnauthorizedMessage(message)) {
-        setPermissionMessage('이 위치에 새 문서를 만들 권한이 없습니다.');
-        setPermissionState('denied');
-        return;
-      }
-
-      console.error(res);
-      alert(message);
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : '페이지 생성 중 오류가 발생했습니다.';
-
-      if (isUnauthorizedMessage(message)) {
-        setPermissionMessage(
-          message.includes('로그인')
-            ? '새 문서를 만들려면 로그인이 필요합니다.'
-            : '이 위치에 새 문서를 만들 권한이 없습니다.'
-        );
-        setPermissionState('denied');
-        return;
-      }
-
-      alert(message);
-    }
-  };
+  const { handleSave, dialog, settings } = useDocumentSave(
+    allPages,
+    selectedParent,
+    undefined,
+    initialTitle,
+    setParent
+  );
 
   if (permissionState === 'idle' || permissionState === 'checking') {
     return <PermissionCheckingView message="문서 생성 권한을 확인하는 중..." />;
@@ -187,11 +136,16 @@ export default function NewPageEditorClient({
   }
 
   return (
-    <WikiEditorWrapper
-      storedContent={markdown}
-      allPages={allPages}
-      onSave={handleSave}
-      isNewPage={true}
-    />
+    <>
+      {dialog}
+      {settings}
+      <WikiEditorWrapper
+        contextPath={selectedParent}
+        storedContent={markdown}
+        allPages={allPages}
+        onSave={handleSave}
+        isNewPage={true}
+      />
+    </>
   );
 }
