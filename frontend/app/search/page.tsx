@@ -1,5 +1,6 @@
 import Link from '@/components/WikiLink';
-import { searchWikiPages, SearchResultItem } from '@/lib/wiki';
+import { mergeDocumentResults } from '@/lib/documentLink';
+import { searchWikiPages, fetchAllPages } from '@/lib/wiki';
 
 interface SearchPageProps {
   searchParams: Promise<{ q?: string }> | { q?: string };
@@ -9,7 +10,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   const resolvedParams = await searchParams;
   const query = resolvedParams?.q?.trim() || '';
 
-  const results: SearchResultItem[] = query ? await searchWikiPages(query) : [];
+  const [pages, hits] = query
+    ? await Promise.all([fetchAllPages(), searchWikiPages(query).catch(() => [])])
+    : [[], []];
+  const results = mergeDocumentResults(pages, query, hits);
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -35,7 +39,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           {results.map((page) => (
             <li key={page.id} className="border-b border-gray-100 pb-4 last:border-none">
               <Link
-                href={`/docs/${encodeURIComponent(page.path)}`}
+                href={`/docs/${page.path.split('/').map(encodeURIComponent).join('/')}`}
                 className="text-lg font-medium text-[#0645ad] hover:underline block"
               >
                 {page.title}

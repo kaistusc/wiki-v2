@@ -8,6 +8,7 @@ import { decodeSlug } from '@/lib/parseMarkdown';
 type Permissions = {
   loggedIn: boolean;
   canEdit: boolean;
+  canMove: boolean;
   canCreate: boolean;
   canDelete: boolean;
   editGroups: string[];

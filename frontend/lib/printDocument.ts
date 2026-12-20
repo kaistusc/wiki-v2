@@ -30,7 +30,7 @@ const printStyles = `
   ol.wiki-date-line { list-style: none; padding: 0; }
 `;
 
-export async function printDocument(title: string, content: Element) {
+export async function printDocument(title: string, content: Element, side?: Element | null) {
   const filename = title.replace(/[\\/:*?"<>|]/g, '_').trim() + '_카이스트 백과사전';
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
@@ -53,6 +53,7 @@ export async function printDocument(title: string, content: Element) {
     const heading = doc.createElement('h1');
     heading.textContent = title;
     const body = doc.importNode(content, true);
+    if (side) body.prepend(...Array.from(side.children, (node) => doc.importNode(node, true)));
     body.querySelectorAll('script,iframe,object,embed').forEach((node) => node.remove());
     const images = Array.from(body.querySelectorAll('img'));
     images.forEach((image) => {

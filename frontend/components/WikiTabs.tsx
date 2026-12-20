@@ -30,7 +30,11 @@ export default function WikiTabs() {
   return (
     <div className="flex h-8 z-10 w-full whitespace-nowrap overflow-x-auto">
       <Link href={pathname} className={activeClass}>
-        문서
+        {Array.isArray(slug) && /^(?:틀:|%ED%8B%80(?:%3A|:))/i.test(slug.at(-1) ?? '')
+          ? '틀'
+          : Array.isArray(slug) && /^(?:분류:|%EB%B6%84%EB%A5%98(?:%3A|:))/i.test(slug.at(-1) ?? '')
+            ? '분류'
+            : '문서'}
       </Link>
 
       <Link href="#" className={inactiveClass}>

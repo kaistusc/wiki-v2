@@ -1,34 +1,48 @@
 'use client';
 
+import Link from '@/components/WikiLink';
+
 export default function PermissionDeniedView({
   onBack,
   message = '이 작업을 수행할 권한이 없습니다.',
+  editGroups,
 }: {
   onBack: () => void;
   message?: string;
+  editGroups?: string[];
 }) {
   return (
-    <div className="mx-auto max-w-3xl px-6 py-16">
-      <div className="border border-red-200 bg-red-50 px-6 py-5">
-        <h1 className="mb-2 text-xl font-semibold text-red-700">권한이 없습니다</h1>
-
-        <p className="text-sm leading-6 text-red-800">{message}</p>
-
-        <p className="mt-2 text-sm text-red-700">
-          로그인 여부와 문서별 권한은 별개입니다. 로그인한 계정에 해당 문서의 작성 또는 편집 권한이
-          있는지 확인해주세요.
+    <section className="text-[#202122] leading-relaxed">
+      <header className="wiki-category-title">
+        <h1>권한 없음</h1>
+      </header>
+      <p className="my-4">{message}</p>
+      {editGroups?.length ? (
+        <p>
+          이 문서를 편집할 수 있는 사용자 그룹은 <strong>{editGroups.join(', ')}</strong>입니다.
         </p>
-
-        <div className="mt-5">
-          <button
-            type="button"
-            onClick={onBack}
-            className="rounded border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
-          >
-            돌아가기
-          </button>
-        </div>
-      </div>
-    </div>
+      ) : (
+        <p>작업에 필요한 권한은 문서마다 다릅니다. 권한이 필요하면 관리자에게 문의해 주세요.</p>
+      )}
+      <nav className="mt-6" aria-label="다른 페이지로 이동">
+        <ul className="wiki-category-links text-[#0645ad]">
+          <li>
+            <button type="button" onClick={onBack} className="cursor-pointer hover:underline">
+              돌아가기
+            </button>
+          </li>
+          <li>
+            <Link href="/" className="hover:underline">
+              대문
+            </Link>
+          </li>
+          <li>
+            <Link href="/docs/allpages" className="hover:underline">
+              전체 문서 목록
+            </Link>
+          </li>
+        </ul>
+      </nav>
+    </section>
   );
 }

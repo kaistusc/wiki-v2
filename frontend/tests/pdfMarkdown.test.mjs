@@ -126,3 +126,88 @@ test('세칙의 장·절·조와 항·호를 구분하고 페이지 사이에서
     ].join('\n\n')
   );
 });
+
+test('공백과 굵은 글꼴이 섞인 단일 조문에서도 제4항의 5개 호를 같은 깊이로 유지한다', async () => {
+  const lines = await page(1, [
+    row('제  1  장  총칙', 760, { fontName: 'bold' }),
+    row('제  18  조(운영위원회)', 735),
+    row('1.  운영위원회는 상설적인 의결기구이다.', 710, { x: 90 }),
+    row('2.  운영위원회의 구성은 다음과 같다.', 690, { x: 90 }),
+    row('3.  운영위원회는 주 1회 소집한다.', 670, { x: 90 }),
+    row('4.  다음과 같은 사항을 심의한다.', 650, { x: 90 }),
+    row('1.  수습국원의 정국원 임명', 630, { x: 126 }),
+    row('2. 특별 리크루팅 지원자의 선발 및 지원 자격의 조정', 610, { x: 126 }),
+    row('3.  국서와 팀의 조직', 590, { x: 126, size: 14 }),
+    row('4. 각 국서와 팀의 활동에 대한 정기보고 및 논의', 570, { x: 126 }),
+    row('5. 예산안, 사업계획, 사업진행 등의 기타 중요한 사항', 550, { x: 126 }),
+    row('5. 다음 항이다.', 530, { x: 90 }),
+  ]);
+  lines[1].runs = ['제  ', '18', '  조', '(', '운영위원회', ')'].map((text, i) => ({
+    text,
+    bold: i % 2 === 1,
+  }));
+  lines[6].runs = [
+    { text: '1.  ', bold: true },
+    { text: '수습국원의 정국원 임명', bold: false },
+  ];
+  const body = pdfMarkdown(lines);
+  assert.ok(body.startsWith('## 제1장 총칙\n\n#### 제18조(운영위원회)\n\n1. 운영위원회'));
+  assert.doesNotMatch(body, /\*\*|^#+ \d+\./m);
+  assert.equal(body.match(/^   \d\. /gm)?.length, 5);
+  assert.ok(body.endsWith('\n\n5. 다음 항이다.'));
+});
+
+test('가지번호가 있는 조문과 본문 중 강조를 구분한다', async () => {
+  const lines = await page(1, [
+    row('제 3 조 의 2 （ 적용 범위 ）', 720),
+    row('1. 대상을 정한다.', 700),
+  ]);
+  lines[1].runs = [
+    { text: '1. 대상', bold: true },
+    { text: '을 정한다.', bold: false },
+  ];
+  assert.equal(pdfMarkdown(lines), '#### 제3조의2(적용 범위)\n\n1. **대상**을 정한다.');
+});
+
+test('한글은 일반 글꼴이고 공백만 굵게 그려진 발언자 줄을 복원한다', async () => {
+  const ops = { save: 10, restore: 11, setFont: 37, showText: 44 };
+  const items = [
+    row('의장 홍길동', 700),
+    row('회의 시작.', 680),
+    row('AI', 650, { fontName: 'bold', width: 12 }),
+    row('학과 학생회장 김가은', 650, { x: 82 }),
+  ];
+  items[2].hasEOL = false;
+  const fnArray = [],
+    argsArray = [];
+  for (const [font, text] of [
+    ['regular', '의장'],
+    ['bold', ' '],
+    ['regular', '홍길동 회의 시작.'],
+    ['bold', 'AI'],
+    ['regular', '학과'],
+    ['bold', ' '],
+    ['regular', '학생회장'],
+    ['bold', ' '],
+    ['regular', '김가은'],
+  ]) {
+    fnArray.push(ops.setFont, ops.showText);
+    argsArray.push([font, 11], [Array.from(text, (unicode) => ({ unicode }))]);
+  }
+  const mock = {
+    pageNumber: 1,
+    view: [0, 0, 600, 840],
+    getTextContent: async () => ({ items, styles: { regular: {}, bold: {} } }),
+    getOperatorList: async () => ({ fnArray, argsArray }),
+    commonObjs: {
+      has: () => true,
+      get: (id) => ({ name: id === 'bold' ? 'Arial-BoldMT' : 'Gulim' }),
+    },
+  };
+  assert.equal(
+    pdfMarkdown(await readPdfLines(mock, ops)),
+    '**의장 홍길동**\n\n회의 시작.\n\n**AI학과 학생회장 김가은**'
+  );
+  argsArray[1][0][0].unicode = '다';
+  assert.equal((await readPdfLines(mock, ops))[0].runs[0].bold, false);
+});

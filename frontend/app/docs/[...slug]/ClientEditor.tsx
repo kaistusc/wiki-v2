@@ -2,16 +2,21 @@
 
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
+import { Breadcrumbs, RelatedDocuments } from '@/components/DocumentNavigation';
 import HistoryView from '@/components/HistoryView';
 import MarkdownViewer from '@/components/MarkdownViewer';
 import { usePagePermissions } from '@/components/PagePermissions';
 import PermissionCheckingView from '@/components/PermissionCheckingView';
 import PermissionDeniedView from '@/components/PermissionDeniedView';
 import TableOfContents from '@/components/TableOfContents';
+import { useDocumentSave } from '@/components/useDocumentSave';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
-import { softDeleteWikiPage, updatePageAndChildren, WikiPageHistory } from '@/lib/wiki';
-import { decodeSlug, parseMarkdown, slugify } from '@/lib/parseMarkdown';
+import { softDeleteWikiPage, WikiPageHistory } from '@/lib/wiki';
+import { decodeSlug } from '@/lib/parseMarkdown';
+import { pagesByTitle } from '@/lib/organization';
+import { documentLayout } from '@/lib/documentLayout';
 import { printDocument } from '@/lib/printDocument';
 import { renderWikiLinks } from '@/lib/wikiLinks';
 
@@ -50,6 +55,10 @@ export function ClientEditor({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const isTemplate = title.startsWith('틀:');
+  const isCategory = title.startsWith('분류:');
+  const deleting = searchParams.get('mode') === 'delete';
+  const [pendingDelete, setPendingDelete] = useState(false);
   const isEditing = searchParams.get('mode') === 'edit';
   const isHistory = searchParams.get('mode') === 'history';
 
@@ -57,8 +66,27 @@ export function ClientEditor({
   const decodedSlug = decodeSlug(slug);
   const oldPath = decodedSlug.join('/');
 
+  const permissions = usePagePermissions();
+  const [selectedParent, setParent] = useState(decodedSlug.slice(0, -1).join('/'));
+  const { handleSave, dialog, settings } = useDocumentSave(
+    allPages,
+    selectedParent,
+    {
+      id: page.id,
+      path: oldPath,
+      canDelete: !!permissions?.canDelete,
+      title,
+    },
+    title,
+    permissions?.canMove && !isTemplate ? setParent : undefined
+  );
+
   const pageById = new Map(allPages.map((p) => [p.id, { title: p.title, path: p.path }]));
-  const pageByTitle = new Map(allPages.map((p) => [p.title, { title: p.title, path: p.path }]));
+  const pageByTitle = pagesByTitle(allPages, oldPath);
+  const [printTool, setPrintTool] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setPrintTool(document.getElementById('wiki-print-tool'));
+  }, []);
   const [preparingPdf, setPreparingPdf] = useState(false);
 
   async function saveDocumentPdf() {
@@ -66,7 +94,11 @@ export function ClientEditor({
     if (!article) return;
     setPreparingPdf(true);
     try {
-      await printDocument(title, article);
+      await printDocument(
+        title,
+        article,
+        document.querySelector('.wiki-document .document-side .wiki-prose')
+      );
     } catch (error) {
       window.alert(getErrorMessage(error));
     } finally {
@@ -79,10 +111,10 @@ export function ClientEditor({
   const [history, setHistory] = useState<WikiPageHistory | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
-  const permissions = usePagePermissions();
   const [permissionMessage, setPermissionMessage] = useState('');
 
   function goBackToDocument() {
+    setPermissionMessage('');
     router.push(pathname);
   }
 
@@ -92,16 +124,16 @@ export function ClientEditor({
       return;
     }
 
-    if (!confirm('정말로 이 문서를 휴지통으로 이동하시겠습니까?')) {
-      return;
-    }
+    if (!deleting || pendingDelete) return;
 
     const executeDelete = async () => {
       try {
+        setPendingDelete(true);
         await softDeleteWikiPage(page.id, oldPath);
 
-        window.location.href = '/';
+        window.location.href = isCategory ? '/categories' : isTemplate ? '/templates' : '/';
       } catch (error) {
+        setPendingDelete(false);
         console.error('문서 삭제 중 오류가 발생했습니다:', error);
 
         if (isUnauthorizedWikiError(error)) {
@@ -172,6 +204,45 @@ export function ClientEditor({
     return <PermissionDeniedView message={permissionMessage} onBack={goBackToDocument} />;
   }
 
+  if (deleting) {
+    if (permissions === undefined)
+      return <PermissionCheckingView message="삭제 권한을 확인하는 중…" />;
+    if (!permissions?.canDelete)
+      return <PermissionDeniedView message="삭제할 권한이 없습니다." onBack={goBackToDocument} />;
+    return (
+      <section className="text-[#202122]">
+        <header className="wiki-category-title">
+          <h1>‘{title}’ 삭제</h1>
+        </header>
+        <p className="my-4">
+          {isCategory
+            ? '분류 문서를 휴지통으로 이동합니다. 소속 문서와 하위 분류에 지정된 분류는 유지되므로 연결이 남아 있으면 전체 분류 목록에도 계속 표시됩니다.'
+            : isTemplate
+              ? '이 틀을 휴지통으로 이동하면 이 틀을 사용하는 모든 문서에서 틀 내용이 사라집니다. 해당 문서의 원문은 유지됩니다.'
+              : '이 문서를 휴지통으로 이동하면 현재 주소에서 더 이상 읽을 수 없습니다.'}
+        </p>
+        <p className="mb-4">휴지통으로 이동하시겠습니까?</p>
+        <div className="flex items-center gap-4 text-sm">
+          <button
+            type="button"
+            className="cursor-pointer border border-[#b32424] bg-[#b32424] px-3 py-1 font-semibold text-white hover:bg-[#9f1f1f] disabled:opacity-50"
+            disabled={pendingDelete}
+            onClick={handleDelete}
+          >
+            {pendingDelete ? '이동 중…' : '휴지통으로 이동'}
+          </button>
+          <button
+            type="button"
+            className="cursor-pointer text-[#0645ad] hover:underline"
+            disabled={pendingDelete}
+            onClick={goBackToDocument}
+          >
+            취소
+          </button>
+        </div>
+      </section>
+    );
+  }
   if (isEditing) {
     if (permissions === undefined) {
       return <PermissionCheckingView message="편집 권한을 확인하는 중..." />;
@@ -189,6 +260,7 @@ export function ClientEditor({
     if (!permissions.canEdit) {
       return (
         <PermissionDeniedView
+          editGroups={permissions.editGroups}
           message={
             permissions.loggedIn
               ? '이 문서를 편집할 권한이 없습니다.'
@@ -200,34 +272,21 @@ export function ClientEditor({
     }
 
     return (
-      <div className="max-w-5xl mx-auto p-6">
+      <div className={isTemplate ? 'w-full min-w-0' : 'max-w-5xl mx-auto p-6'}>
+        {isTemplate && (
+          <header className="mb-4">
+            <h1 className="text-xl font-bold">{title} · 틀 편집</h1>
+            <p>저장하면 이 틀을 사용하는 모든 문서에 반영됩니다.</p>
+          </header>
+        )}
+        {dialog}
+        {settings}
         <WikiEditorWrapper
+          contextPath={oldPath}
           storedContent={`# ${title}\n${page.content}`}
           allPages={allPages}
           isNewPage={false}
-          onSave={async (markdownForStorage, revisionMeta) => {
-            try {
-              const { title: newTitle, body } = parseMarkdown(markdownForStorage);
-              const decodedSlug = decodeSlug(slug);
-
-              const parentPath = decodedSlug.length > 1 ? decodedSlug.slice(0, -1).join('/') : '';
-              const newSlug = slugify(newTitle);
-              const newPath = parentPath ? `${parentPath}/${newSlug}` : newSlug;
-
-              await updatePageAndChildren(page.id, oldPath, newPath, newTitle, body, revisionMeta);
-
-              window.location.href = `/docs/${newPath}`;
-            } catch (error) {
-              console.error('[ClientEditor] failed to save page:', error);
-
-              if (isUnauthorizedWikiError(error)) {
-                setPermissionMessage('이 문서를 저장할 권한이 없습니다.');
-                return;
-              }
-
-              alert('문서를 저장하는 데 실패했습니다. 다시 시도해 주세요.');
-            }
-          }}
+          onSave={handleSave}
         />
 
         <div className="mt-4 text-center">
@@ -243,55 +302,58 @@ export function ClientEditor({
     );
   }
 
+  const { body, side } = documentLayout(html);
+  const printButton = (
+    <button
+      type="button"
+      onClick={() => void saveDocumentPdf()}
+      disabled={preparingPdf}
+      title="인쇄하거나 PDF로 저장할 수 있습니다"
+      className="cursor-pointer text-[#0745AD] hover:underline disabled:cursor-wait disabled:opacity-60"
+    >
+      {preparingPdf ? '인쇄 준비 중…' : '페이지 인쇄'}
+    </button>
+  );
   return (
     <main className="wiki-document max-w-none p-0">
-      <header className="mb-0 pb-2 border-b border-gray-200 flex justify-between items-end">
-        <h1 className="text-3xl font-sans font-bold text-gray-900 mb-1 tracking-tight">{title}</h1>
-      </header>
-
-      <div className="flex flex-col lg:flex-row lg:gap-8 relative">
-        <aside className="order-1 lg:order-2 lg:w-64 lg:shrink-0 z-10">
-          <div className="lg:sticky lg:top-4">
-            <TableOfContents content={html} />
-          </div>
-        </aside>
-
-        <article className="order-2 lg:order-1 flex-1 min-w-0 prose prose-slate max-w-none text-gray-800 leading-relaxed text-[16px]">
-          <MarkdownViewer content={html} />
-        </article>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 py-3 border-t border-gray-200 mt-6">
-        {permissions?.canCreate && (
-          <button
-            type="button"
-            onClick={handleCreateChildPage}
-            className="px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors flex items-center gap-1"
-          >
-            하위 페이지
+      <Breadcrumbs path={oldPath} pages={allPages} />
+      <header className="wiki-category-title">
+        <h1>{title}</h1>
+        {!isCategory && permissions?.canCreate && (
+          <button type="button" className="wiki-section-action" onClick={handleCreateChildPage}>
+            하위 문서 만들기
           </button>
         )}
-
         {permissions?.canDelete && (
           <button
             type="button"
-            onClick={handleDelete}
-            className="px-3 py-1.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 transition-colors flex items-center gap-1"
+            className="wiki-section-action wiki-remove"
+            onClick={() => router.push(pathname + '?mode=delete')}
           >
-            삭제
+            {isCategory ? '분류 삭제' : isTemplate ? '틀 삭제' : '문서 삭제'}
           </button>
         )}
+      </header>
 
-        <button
-          type="button"
-          onClick={() => void saveDocumentPdf()}
-          disabled={preparingPdf}
-          title="인쇄 창의 대상에서 PDF로 저장을 선택하세요"
-          className="ml-auto px-3 py-1.5 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors flex items-center gap-1"
-        >
-          {preparingPdf ? 'PDF 준비 중…' : 'PDF로 저장'}
-        </button>
-      </div>
+      {(!isCategory || page.content.trim()) && (
+        <div className="document-columns flex flex-col gap-6 pt-6 lg:flex-row lg:gap-8">
+          <article className="order-3 lg:order-1 flex-1 min-w-0 prose prose-slate max-w-none text-gray-800 leading-relaxed text-[16px]">
+            <MarkdownViewer pages={allPages} content={body} />
+          </article>
+          <aside className="order-1 lg:order-2 lg:w-64 lg:shrink-0 z-10 empty:hidden">
+            <TableOfContents content={body} />
+          </aside>
+          {side && (
+            <aside className="document-side order-2 lg:order-3 w-full max-w-[300px] self-end lg:self-start lg:shrink-0">
+              <MarkdownViewer pages={allPages} content={side} />
+            </aside>
+          )}
+        </div>
+      )}
+
+      <RelatedDocuments path={oldPath} pages={allPages} />
+      {printTool && createPortal(printButton, printTool)}
+      <div className="mt-4 text-right md:hidden">{printButton}</div>
     </main>
   );
 }

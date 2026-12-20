@@ -1,6 +1,10 @@
+import { pageAccess } from '@/lib/pageAccess';
+import { templateActions, withTemplateActions } from '@/lib/templateActions';
 import Link from '@/components/WikiLink';
 import { checkPageWasDeleted, fetchAllPages, getWikiPage } from '@/lib/wiki';
 import { titleFromSlug } from '@/lib/parseMarkdown';
+import { parseNavbox } from '@/lib/navbox';
+import { readDesign, renderDesign } from '@/lib/visualTemplate';
 import { injectTemplates } from '@/lib/templateRenderer';
 import WikiError from '@/components/Wikierror';
 import SourceView from '@/components/SourceView';
@@ -73,10 +77,29 @@ export default async function DocsPage({
     return <SourceView title={page.title || title} content={page.content} />;
   }
 
-  const rendered = await injectTemplates(page.render);
-  const pageWithTemplates = { ...page, render: rendered };
-
   const allPages = await fetchAllPages();
+  async function actions(name: string, target: string, visual: boolean) {
+    const permissions = await pageAccess(target).catch(() => ({
+      canEdit: false,
+      canDelete: false,
+    }));
+    return templateActions(name, target, visual, permissions);
+  }
+  const design = page.title.startsWith('틀:')
+    ? (readDesign(page.content) ?? parseNavbox(page.content, allPages).design)
+    : undefined;
+  const rendered = await injectTemplates(
+    design ? renderDesign(design, {}, 'sample', true) : page.render,
+    allPages,
+    getWikiPage,
+    actions
+  );
+  let render = rendered;
+  if (page.title.startsWith('틀:')) {
+    const controls = await actions(page.title, path, !!readDesign(page.content));
+    render = design ? withTemplateActions(rendered, controls) : rendered + controls;
+  }
+  const pageWithTemplates = { ...page, render };
 
   return (
     <ClientEditor

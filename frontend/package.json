@@ -25,6 +25,7 @@
     "@toast-ui/editor-plugin-color-syntax": "^3.1.0",
     "@toast-ui/react-editor": "^3.2.3",
     "next": "16.1.2",
+    "parse5": "7.3.0",
     "pdfjs-dist": "5.4.624",
     "pg": "^8.17.1",
     "react": "19.2.3",

@@ -59,7 +59,7 @@ export async function preparePdf(
       progress(`${i} / ${pdf.numPages}쪽 변환 중…`);
       const page = await pdf.getPage(i);
       try {
-        let rows = await readPdfLines(page).catch(() => []);
+        let rows = await readPdfLines(page, pdfjs.OPS).catch(() => []);
         if (needsOcr(rows)) {
           progress(`${i} / ${pdf.numPages}쪽 · 문자 인식(OCR) 중…`);
           try {

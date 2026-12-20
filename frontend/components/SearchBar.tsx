@@ -3,15 +3,18 @@
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { mergeDocumentResults } from '@/lib/documentLink';
+import type { PageInfo } from '@/lib/organization';
 import Link from '@/components/WikiLink';
 import { searchWikiPages, SearchResultItem } from '@/lib/wiki';
 
-export default function SearchBar() {
+export default function SearchBar({ pages }: { pages: PageInfo[] }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [isFocused, setIsFocused] = useState(false);
 
+  const request = useRef(0);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -30,10 +33,13 @@ export default function SearchBar() {
     setQuery(text);
     setIsFocused(true);
 
+    const id = ++request.current;
     const trimmed = text.trim();
     if (trimmed.length > 0) {
-      const res = await searchWikiPages(trimmed);
-      setResults(res);
+      setResults(mergeDocumentResults(pages, trimmed, []).slice(0, 50));
+      const res = await searchWikiPages(trimmed).catch(() => []);
+      if (id === request.current)
+        setResults(mergeDocumentResults(pages, trimmed, res).slice(0, 50));
     } else {
       setResults([]);
     }
@@ -63,13 +69,16 @@ export default function SearchBar() {
           {results.map((page) => (
             <li key={page.id} className="border-b border-gray-100 last:border-none">
               <Link
-                href={`/docs/${encodeURIComponent(page.path)}`}
+                href={`/docs/${page.path.split('/').map(encodeURIComponent).join('/')}`}
                 className="block px-3 py-2 text-sm hover:bg-blue-50 transition"
                 onClick={() => setIsFocused(false)}
               >
                 <div className="font-medium text-[#0645ad] hover:underline truncate">
                   {page.title}
                 </div>
+                {page.path.includes('/') && (
+                  <div className="break-all text-xs text-slate-500">/{page.path}</div>
+                )}
                 {page.description && (
                   <div className="text-xs text-gray-500 line-clamp-1 mt-0.5">
                     {page.description}

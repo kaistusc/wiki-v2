@@ -1,8 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 // import MarkdownEditor from '@/components/WikiEditor';
 const MarkdownEditor = dynamic(() => import('./WikiEditor'), {
@@ -13,14 +12,25 @@ const MarkdownEditor = dynamic(() => import('./WikiEditor'), {
     </div>
   ),
 });
+import { pagesByTitle } from '@/lib/organization';
+import { shortDocumentLinks } from '@/lib/documentLink';
+import { editableTemplate, templateSource } from '@/lib/templateEdit';
+import { readDesign, serializeDesign } from '@/lib/visualTemplate';
+import { templateCalls } from '@/lib/templateSyntax';
+import Link from '@/components/WikiLink';
 import { storageToEditor, editorToStorage } from '@/lib/wikiLinkTransform';
 import { WikiRevisionMetaInput } from '@/lib/wiki';
+
+import { DesignPreview } from './TemplateFields';
+import { DocumentInsertButton } from './DocumentPicker';
+import TemplateBuilder from './TemplateBuilder';
 
 type Props = {
   storedContent: string;
   allPages: { id: number; title: string; path: string }[];
   onSave: (markdownForStorage: string, revisionMeta: WikiRevisionMetaInput) => Promise<void>;
   isNewPage?: boolean;
+  contextPath?: string;
 };
 
 export default function WikiEditorWrapper({
@@ -28,64 +38,164 @@ export default function WikiEditorWrapper({
   allPages,
   onSave,
   isNewPage = false,
+  contextPath = '',
 }: Props) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-
+  const sourceEditor = useRef<HTMLTextAreaElement>(null);
   const pageById = new Map(allPages.map((p) => [p.id, { title: p.title, path: p.path }]));
 
-  const pageByTitle = new Map(allPages.map((p) => [p.title, { id: p.id }]));
+  const pageByTitle = pagesByTitle(allPages, contextPath);
 
-  const [markdown, setMarkdown] = useState(storageToEditor(storedContent, pageById));
+  const [heading, ...lines] = storedContent.split('\n');
+  const isTemplate = !isNewPage && heading.startsWith('# 틀:');
+  const [visual, setVisual] = useState(true);
+  const [markdown, setMarkdown] = useState(() => {
+    const design = isTemplate && readDesign(lines.join('\n'));
+    if (design) {
+      for (const field of design.fields) {
+        field.label = shortDocumentLinks(field.label, allPages);
+        field.body = shortDocumentLinks(field.body, allPages);
+      }
+      return heading + '\n' + serializeDesign(design);
+    }
+    return shortDocumentLinks(storageToEditor(storedContent, pageById), allPages);
+  });
+  const body = markdown.slice(heading.length + 1);
+  const template = isTemplate ? editableTemplate(body) : undefined;
+  function storage(source: string) {
+    return readDesign(source)
+      ? heading + '\n' + source
+      : editorToStorage(heading + '\n' + source, pageByTitle);
+  }
 
+  const templates = allPages.filter((p) => p.title.startsWith('틀:'));
+  const used = [...new Set(templateCalls(markdown).map((c) => c.title))];
   const [editMessage, setEditMessage] = useState('');
   const [isMinor, setIsMinor] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const goToViewMode = () => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete('mode');
-
-    const queryString = params.toString();
-    const nextUrl = queryString ? `${pathname}?${queryString}` : pathname;
-
-    router.replace(nextUrl);
-    router.refresh();
-  };
-
   const handleSave = async () => {
-    if (isSaving || isUploading) return;
+    if (isSaving || isUploading || (template && !template.design)) return;
 
     try {
       setIsSaving(true);
 
-      const markdownForStorage = editorToStorage(markdown, pageByTitle);
+      const markdownForStorage = isTemplate
+        ? storage(body)
+        : editorToStorage(markdown, pageByTitle);
 
       await onSave(markdownForStorage, {
         editMessage: isNewPage ? null : editMessage.trim() || null,
         isMinor: isNewPage ? false : isMinor,
       });
-
-      setEditMessage('');
-      setIsMinor(false);
-
-      if (!isNewPage) goToViewMode();
     } finally {
       setIsSaving(false);
     }
   };
 
+  if (visual && template?.design)
+    return (
+      <TemplateBuilder
+        initial={template.design}
+        initialTitle={heading.slice(2)}
+        pages={allPages}
+        showSource={(draft) => {
+          setMarkdown(heading + '\n' + templateSource(body, draft));
+          setVisual(false);
+        }}
+        onSave={(source) => {
+          const draft = readDesign(source.slice(source.indexOf('\n') + 1));
+          if (!draft) throw new Error('틀 구성을 확인하세요.');
+          return onSave(storage(templateSource(body, draft)), {
+            editMessage: editMessage.trim() || '틀 구성 수정',
+            isMinor,
+          });
+        }}
+      />
+    );
   return (
     <>
-      <MarkdownEditor
-        initialMarkdown={markdown}
-        onChange={setMarkdown}
-        isUploading={isUploading}
-        onUploadingChange={setIsUploading}
-      />
+      {template ? (
+        <>
+          <div className="vt-tools mb-4">
+            <button type="button" aria-pressed={true}>
+              마크다운 서식
+            </button>
+            <button
+              type="button"
+              aria-pressed={false}
+              disabled={!template.design || isSaving}
+              onClick={() => setVisual(true)}
+            >
+              시각 편집
+            </button>
+            {!readDesign(body) && (
+              <DocumentInsertButton
+                editor={sourceEditor}
+                pages={allPages}
+                change={(value) => setMarkdown(heading + '\n' + value)}
+              />
+            )}
+          </div>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <label>
+              {readDesign(body) ? '시각 편집 틀 원문 (wiki-template-v1)' : '마크다운 원문'}
+              <textarea
+                ref={sourceEditor}
+                className="w-full border p-3 font-mono"
+                rows={20}
+                value={body}
+                onChange={(e) => {
+                  setVisual(false);
+                  setMarkdown(heading + '\n' + e.target.value);
+                }}
+              />
+            </label>
+            {template.design ? (
+              <DesignPreview design={template.design} pages={allPages} />
+            ) : (
+              <p role="alert">{template.error}</p>
+            )}
+          </div>
+        </>
+      ) : (
+        <MarkdownEditor
+          templates={allPages}
+          initialMarkdown={markdown}
+          onChange={setMarkdown}
+          isUploading={isUploading}
+          onUploadingChange={setIsUploading}
+        />
+      )}
 
+      {used.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer font-bold">
+            이 문서에서 사용한 틀 ({used.length})
+          </summary>
+          <ul className="mt-2 list-disc pl-6">
+            {used.map((title) => {
+              const page = templates.find((p) => p.title === title);
+              return (
+                <li key={title}>
+                  <Link
+                    className={
+                      page ? 'text-[#36c] hover:underline' : 'text-[#b32424] hover:underline'
+                    }
+                    href={
+                      page
+                        ? '/docs/' + page.path
+                        : '/templates/new?title=' + encodeURIComponent(title)
+                    }
+                  >
+                    {title}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
       <div className="mt-4 space-y-3 border-t border-gray-200 pt-4">
         {!isNewPage && (
           <>
@@ -117,7 +227,7 @@ export default function WikiEditorWrapper({
           onClick={() => {
             void handleSave();
           }}
-          disabled={isSaving || isUploading}
+          disabled={isSaving || isUploading || !!(template && !template.design)}
           className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSaving ? '저장 중...' : '저장'}

@@ -96,26 +96,26 @@ function getActionLabel(
     return '이동';
   }
 
-  	switch (actionType) {
-		case 'initial':
-		case 'create':
-			return '문서 생성';
+  switch (actionType) {
+    case 'initial':
+    case 'create':
+      return '문서 생성';
 
-		case 'delete':
-		case 'deleted':
-			return '문서 삭제';
+    case 'delete':
+    case 'deleted':
+      return '문서 삭제';
 
-		case 'restore':
-		case 'restored':
-			return '문서 복원';
+    case 'restore':
+    case 'restored':
+      return '문서 복원';
 
-		case 'updated':
-		case 'edit':
-			return '문서 편집';
+    case 'updated':
+    case 'edit':
+      return '문서 편집';
 
-		default:
-			return '문서 편집';
-	}
+    default:
+      return '문서 편집';
+  }
 }
 
 function getActionColorClass(actionLabel: string) {
@@ -385,7 +385,7 @@ function VersionPreview({
 
       <div className="flex flex-col gap-8 lg:flex-row">
         <article className="order-2 min-w-0 flex-1 prose prose-slate max-w-none text-gray-800 leading-relaxed text-[16px] lg:order-1">
-          <MarkdownViewer content={renderedContent} />
+          <MarkdownViewer pages={allPages} content={renderedContent} />
         </article>
       </div>
     </div>
@@ -427,18 +427,24 @@ export default function HistoryView({
       return [];
     }
 
-    return history.trail
-      .map((rawItem, originalIndex) => ({
-        item: rawItem as HistoryItemWithDisplay,
-        originalIndex,
-      }))
-      .filter(({ item }) => {
-        return (
-          isSameOrBeforeEndDate(getDisplayDate(item), appliedEndDate) &&
-          matchesCommitMessage(item, appliedCommitMessage) &&
-          matchesMinorFilter(item, appliedHideMinor)
-        );
-      });
+    const entries = history.trail.map((rawItem, originalIndex) => ({
+      item: rawItem as HistoryItemWithDisplay,
+      originalIndex,
+    }));
+    // Keep revision indexes intact for the diff controls.
+    if (history.categoryChanges?.length) {
+      entries.push(...history.categoryChanges.map((item) => ({ item, originalIndex: -1 })));
+      entries.sort(
+        (a, b) => Date.parse(getDisplayDate(b.item)) - Date.parse(getDisplayDate(a.item))
+      );
+    }
+    return entries.filter(({ item }) => {
+      return (
+        isSameOrBeforeEndDate(getDisplayDate(item), appliedEndDate) &&
+        matchesCommitMessage(item, appliedCommitMessage) &&
+        matchesMinorFilter(item, appliedHideMinor)
+      );
+    });
   }, [history, appliedEndDate, appliedCommitMessage, appliedHideMinor]);
 
   const hasActiveFilter =
@@ -862,11 +868,11 @@ export default function HistoryView({
         <div className="py-8 text-sm text-gray-500">편집 역사를 불러오지 못했습니다.</div>
       )}
 
-      {!isLoading && history && history.trail.length === 0 && (
+      {!isLoading && history && history.total === 0 && (
         <div className="py-8 text-sm text-gray-500">편집 기록이 없습니다.</div>
       )}
 
-      {!isLoading && history && history.trail.length > 0 && (
+      {!isLoading && history && history.total > 0 && (
         <div>
           <p className="mb-2 text-sm text-gray-600">
             총 {history.total}개의 편집 기록
@@ -882,6 +888,16 @@ export default function HistoryView({
                 const formattedDate = formatHistoryDate(getDisplayDate(item));
                 const displayAuthorName = getDisplayAuthorName(item);
 
+                if (originalIndex === -1)
+                  return (
+                    <li
+                      key={'category-' + item.versionId}
+                      className="border border-dashed border-gray-300 px-2 py-1"
+                    >
+                      • {formattedDate} · {displayAuthorName} <strong>(분류 변경)</strong>{' '}
+                      <span className="text-gray-600">({item.editMessage})</span>
+                    </li>
+                  );
                 const actionLabel = getActionLabel(
                   item.actionType,
                   item.valueBefore ?? null,

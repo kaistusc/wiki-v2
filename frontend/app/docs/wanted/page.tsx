@@ -30,7 +30,7 @@ export default async function WantedPages() {
                 <li key={item.name} className="bg-red-50 p-3 rounded-md border border-red-100">
                   {/* 1. 필요한 틀 목록 내부의 Link 부분 */}
                   <Link
-                    href={`/docs/${encodeURIComponent(item.name)}?mode=edit`}
+                    href={`/templates/new?title=${encodeURIComponent(item.name)}`}
                     className="text-red-700 font-medium hover:underline flex items-start justify-between gap-3"
                   >
                     <span className="break-all">{item.name}</span>

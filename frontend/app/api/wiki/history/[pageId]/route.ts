@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { categoryHistory } from '@/lib/categoryHistory';
 import { getWikiPageHistory } from '@/lib/wiki';
 
 type RouteContext = {
@@ -19,7 +20,12 @@ export async function GET(_req: Request, { params }: RouteContext) {
 
     const history = await getWikiPageHistory(parsedPageId);
 
-    return NextResponse.json(history);
+    const categoryChanges = await categoryHistory(parsedPageId);
+    return NextResponse.json({
+      ...history,
+      categoryChanges,
+      total: history.total + categoryChanges.length,
+    });
   } catch (error) {
     console.error('Failed to fetch wiki history:', error);
 
