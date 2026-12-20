@@ -1,24 +1,34 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { useParams, usePathname, useSearchParams } from 'next/navigation';
+
+import Link from '@/components/WikiLink';
+
+import { usePagePermissions } from './PagePermissions';
 
 export default function WikiTabs() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const isEditing = searchParams.get('mode') === 'edit';
-  const isHistory = searchParams.get('mode') === 'history';
-  const isTalk = pathname.startsWith('/talk');
+  const { slug } = useParams();
+  const isDocument = pathname.startsWith('/docs/') && Array.isArray(slug) && slug.at(-1) !== '_new';
+  const permissions = usePagePermissions();
+  const tabs = [
+    { mode: '', label: '읽기' },
+    ...(permissions?.canEdit ? [{ mode: 'edit', label: '편집' }] : []),
+    ...(isDocument ? [{ mode: 'source', label: '원문 보기' }] : []),
+    { mode: 'history', label: '역사 보기' },
+  ];
+  const current = tabs.find((tab) => tab.mode === searchParams.get('mode')) ?? tabs[0];
 
   const activeClass =
-    'px-2 flex items-center bg-white border border-[#A7D7F9] border-b-white border-t-white text-sm font-bold text-gray-900 cursor-default';
+    'px-1 sm:px-2 flex items-center bg-white border border-[#A7D7F9] border-b-white border-t-white text-sm font-bold text-gray-900 cursor-default';
 
   const inactiveClass =
-    'px-2 flex items-center bg-gradient-to-b from-[#fbfbfb] to-[#f0f0f0] border border-[#A7D7F9] border-t-white text-sm text-[#0745AD] hover:bg-white transition-colors';
+    'px-1 sm:px-2 flex items-center bg-gradient-to-b from-[#fbfbfb] to-[#f0f0f0] border border-[#A7D7F9] border-t-white text-sm text-[#0745AD] hover:bg-white transition-colors';
 
   return (
-    <div className="flex h-full z-10 w-full">
+    <div className="flex h-8 z-10 w-full whitespace-nowrap overflow-x-auto">
       <Link href={pathname} className={activeClass}>
         문서
       </Link>
@@ -29,17 +39,18 @@ export default function WikiTabs() {
 
       <div className="flex-1"></div>
 
-      <div className="flex h-full z-10 mr-4">
-        <Link href={pathname} className={!isEditing ? activeClass : inactiveClass}>
-          읽기
-        </Link>
-        <Link href={`${pathname}?mode=edit`} className={isEditing ? activeClass : inactiveClass}>
-          편집
-        </Link>
-        <Link href={`${pathname}?mode=history`} className={isHistory ? activeClass : inactiveClass}>
-          역사 보기
-        </Link>
-      </div>
+      <nav aria-label="문서 작업" className="flex lg:mr-4">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.mode}
+            href={tab.mode ? `${pathname}?mode=${tab.mode}` : pathname}
+            aria-current={current === tab ? 'page' : undefined}
+            className={current === tab ? activeClass : inactiveClass}
+          >
+            {tab.label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

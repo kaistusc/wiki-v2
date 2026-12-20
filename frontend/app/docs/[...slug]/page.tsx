@@ -1,9 +1,9 @@
-import Link from 'next/link';
-
+import Link from '@/components/WikiLink';
 import { checkPageWasDeleted, fetchAllPages, getWikiPage } from '@/lib/wiki';
 import { titleFromSlug } from '@/lib/parseMarkdown';
 import { injectTemplates } from '@/lib/templateRenderer';
 import WikiError from '@/components/Wikierror';
+import SourceView from '@/components/SourceView';
 
 import ClientEditor from './ClientEditor';
 import NewPageEditor from './NewPageEditor';
@@ -69,10 +69,21 @@ export default async function DocsPage({
     );
   }
 
+  if (mode === 'source') {
+    return <SourceView title={page.title || title} content={page.content} />;
+  }
+
   const rendered = await injectTemplates(page.render);
   const pageWithTemplates = { ...page, render: rendered };
 
   const allPages = await fetchAllPages();
 
-  return <ClientEditor page={pageWithTemplates} title={title} allPages={allPages} />;
+  return (
+    <ClientEditor
+      key={path}
+      page={pageWithTemplates}
+      title={page.title || title}
+      allPages={allPages}
+    />
+  );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+import PdfImport from '@/app/upload/PdfImport';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
 import PermissionCheckingView from '@/components/PermissionCheckingView';
 import PermissionDeniedView from '@/components/PermissionDeniedView';
@@ -33,9 +34,11 @@ function isUnauthorizedMessage(message: string) {
 export default function ClientPage({
   allPages,
   prefillTitle,
+  importPdf = false,
 }: {
   allPages: { id: number; title: string; path: string }[];
   prefillTitle?: string;
+  importPdf?: boolean;
 }) {
   const router = useRouter();
 
@@ -163,6 +166,8 @@ export default function ClientPage({
       />
     );
   }
+
+  if (importPdf) return <PdfImport allPages={allPages} onSave={handleSave} />;
 
   return (
     <WikiEditorWrapper

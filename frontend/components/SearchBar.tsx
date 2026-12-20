@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import Link from '@/components/WikiLink';
 import { searchWikiPages, SearchResultItem } from '@/lib/wiki';
 
 export default function SearchBar() {

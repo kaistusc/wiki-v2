@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 
 import HistoryView from '@/components/HistoryView';
 import MarkdownViewer from '@/components/MarkdownViewer';
+import { usePagePermissions } from '@/components/PagePermissions';
 import PermissionCheckingView from '@/components/PermissionCheckingView';
 import PermissionDeniedView from '@/components/PermissionDeniedView';
 import TableOfContents from '@/components/TableOfContents';
@@ -12,16 +13,6 @@ import WikiEditorWrapper from '@/components/WikiEditorWrapper';
 import { softDeleteWikiPage, updatePageAndChildren, WikiPageHistory } from '@/lib/wiki';
 import { decodeSlug, parseMarkdown, slugify } from '@/lib/parseMarkdown';
 import { renderWikiLinks } from '@/lib/wikiLinks';
-
-type PermissionState = 'idle' | 'checking' | 'ready' | 'denied' | 'error';
-
-type PagePermissions = {
-  loggedIn: boolean;
-  canEdit: boolean;
-  canCreate: boolean;
-  canDelete: boolean;
-  message?: string;
-};
 
 function getErrorMessage(error: unknown) {
   if (error instanceof Error) {
@@ -72,70 +63,16 @@ export function ClientEditor({
   const [history, setHistory] = useState<WikiPageHistory | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
-  const [permissionState, setPermissionState] = useState<PermissionState>('idle');
-
-  const [permissions, setPermissions] = useState<PagePermissions>({
-    loggedIn: false,
-    canEdit: false,
-    canCreate: false,
-    canDelete: false,
-  });
-
-  const [permissionMessage, setPermissionMessage] = useState('이 문서에 대한 권한이 없습니다.');
+  const permissions = usePagePermissions();
+  const [permissionMessage, setPermissionMessage] = useState('');
 
   function goBackToDocument() {
     router.push(pathname);
   }
 
-  async function fetchPagePermissions() {
-    try {
-      setPermissionState('checking');
-
-      const query = new URLSearchParams({
-        pageId: String(page.id),
-        path: oldPath,
-      });
-
-      const res = await fetch(`/api/wiki/auth/page-permissions?${query.toString()}`, {
-        method: 'GET',
-        cache: 'no-store',
-      });
-
-      const data = (await res.json().catch(() => null)) as PagePermissions | null;
-
-      if (!res.ok || !data) {
-        setPermissions({
-          loggedIn: false,
-          canEdit: false,
-          canCreate: false,
-          canDelete: false,
-        });
-        setPermissionMessage(data?.message ?? '권한 정보를 불러오지 못했습니다.');
-        setPermissionState('error');
-        return;
-      }
-
-      setPermissions(data);
-      setPermissionMessage(data.message ?? '이 문서에 대한 권한이 없습니다.');
-      setPermissionState('ready');
-    } catch (error) {
-      console.error('[ClientEditor] failed to fetch page permissions:', error);
-
-      setPermissions({
-        loggedIn: false,
-        canEdit: false,
-        canCreate: false,
-        canDelete: false,
-      });
-      setPermissionMessage('권한 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
-      setPermissionState('error');
-    }
-  }
-
   const handleDelete = () => {
-    if (!permissions.canDelete) {
+    if (!permissions?.canDelete) {
       setPermissionMessage('이 문서를 삭제할 권한이 없습니다.');
-      setPermissionState('denied');
       return;
     }
 
@@ -153,7 +90,6 @@ export function ClientEditor({
 
         if (isUnauthorizedWikiError(error)) {
           setPermissionMessage('이 문서를 삭제할 권한이 없습니다.');
-          setPermissionState('denied');
           return;
         }
 
@@ -165,19 +101,13 @@ export function ClientEditor({
   };
 
   function handleCreateChildPage() {
-    if (!permissions.canCreate) {
+    if (!permissions?.canCreate) {
       setPermissionMessage('이 문서 아래에 하위 페이지를 만들 권한이 없습니다.');
-      setPermissionState('denied');
       return;
     }
 
     router.push(`/docs/${oldPath}/_new`);
   }
-
-  useEffect(() => {
-    void fetchPagePermissions();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page.id, oldPath]);
 
   useEffect(() => {
     if (!isHistory) return;
@@ -222,17 +152,22 @@ export function ClientEditor({
     );
   }
 
-  if (permissionState === 'denied') {
+  if (permissionMessage) {
     return <PermissionDeniedView message={permissionMessage} onBack={goBackToDocument} />;
   }
 
   if (isEditing) {
-    if (permissionState === 'idle' || permissionState === 'checking') {
+    if (permissions === undefined) {
       return <PermissionCheckingView message="편집 권한을 확인하는 중..." />;
     }
 
-    if (permissionState === 'error') {
-      return <PermissionDeniedView message={permissionMessage} onBack={goBackToDocument} />;
+    if (permissions === null) {
+      return (
+        <PermissionDeniedView
+          message="편집 권한을 확인하지 못했습니다."
+          onBack={goBackToDocument}
+        />
+      );
     }
 
     if (!permissions.canEdit) {
@@ -271,7 +206,6 @@ export function ClientEditor({
 
               if (isUnauthorizedWikiError(error)) {
                 setPermissionMessage('이 문서를 저장할 권한이 없습니다.');
-                setPermissionState('denied');
                 return;
               }
 
@@ -311,9 +245,9 @@ export function ClientEditor({
         </article>
       </div>
 
-      {(permissions.canCreate || permissions.canDelete) && (
+      {(permissions?.canCreate || permissions?.canDelete) && (
         <div className="flex flex-wrap items-center gap-2 py-3 border-t border-gray-200 mt-6">
-          {permissions.canCreate && (
+          {permissions?.canCreate && (
             <button
               type="button"
               onClick={handleCreateChildPage}
@@ -323,7 +257,7 @@ export function ClientEditor({
             </button>
           )}
 
-          {permissions.canDelete && (
+          {permissions?.canDelete && (
             <button
               type="button"
               onClick={handleDelete}
