@@ -1,6 +1,7 @@
 // components/WikiError.tsx
-import Link from 'next/link';
 import { ReactNode } from 'react';
+
+import Link from '@/components/WikiLink';
 
 interface WikiErrorProps {
   code?: number | string;

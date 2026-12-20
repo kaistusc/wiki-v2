@@ -1,4 +1,4 @@
-export async function uploadImage(file: File): Promise<string> {
+export async function uploadFile(file: File): Promise<string> {
   const form = new FormData();
   form.append('file', file);
 
@@ -7,6 +7,9 @@ export async function uploadImage(file: File): Promise<string> {
     body: form,
   });
 
-  const data = await res.json();
+  const data = await res.json().catch(() => null);
+  if (!res.ok || typeof data?.url !== 'string') {
+    throw new Error(`${file.name} 파일을 올리지 못했습니다.`);
+  }
   return data.url;
 }

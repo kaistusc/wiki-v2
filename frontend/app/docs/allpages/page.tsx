@@ -1,5 +1,4 @@
-import Link from 'next/link';
-
+import Link from '@/components/WikiLink';
 import { fetchAllPages } from '@/lib/wiki';
 
 export const dynamic = 'force-dynamic';

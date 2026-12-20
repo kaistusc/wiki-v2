@@ -716,6 +716,12 @@ export async function createWikiPage(title: string, path: string, content: strin
     previousContentForByteDiff: '',
   });
 
+  const saved = updateRes?.data?.pages?.update?.responseResult;
+  if (!saved?.succeeded) {
+    const reason = saved?.message || updateRes?.errors?.[0]?.message || '본문 저장 실패';
+    throw new Error(`문서가 생성됐지만 본문을 저장하지 못했습니다. ${reason}`);
+  }
+
   const historyAfterUpdate = await getRawWikiPageHistory(createdPage.id, 0, 10);
   const metasAfterUpdate = await getWikiRevisionMetas(createdPage.id);
 
@@ -836,18 +842,11 @@ export async function softDeleteWikiPage(pageId: number, currentPath: string) {
   const pageRes = await getPageContentById(pageId);
   const page = pageRes.data.pages.single;
 
-  return updateWikiPageWithPath(
-    pageId,
-    page.title,
-    page.content,
-    trashPath,
-    'en',
-    {
-      editMessage: '문서 삭제',
-      isMinor: false,
-      previousContentForByteDiff: page.content,
-    }
-  );
+  return updateWikiPageWithPath(pageId, page.title, page.content, trashPath, 'en', {
+    editMessage: '문서 삭제',
+    isMinor: false,
+    previousContentForByteDiff: page.content,
+  });
 }
 
 export async function fetchRecentPages(limit = 5): Promise<any[]> {
@@ -1077,10 +1076,7 @@ export async function getWikiEditLogs(
       const path = log.pagePath ?? '';
       const keyword = filters.target.toLowerCase();
 
-      if (
-        !title.toLowerCase().includes(keyword) &&
-        !path.toLowerCase().includes(keyword)
-      ) {
+      if (!title.toLowerCase().includes(keyword) && !path.toLowerCase().includes(keyword)) {
         return false;
       }
     }
@@ -1114,10 +1110,7 @@ export async function getWikiEditLogs(
     return true;
   });
 
-  logs.sort(
-    (a, b) =>
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  );
+  logs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const total = logs.length;
   const start = (page - 1) * limit;
@@ -1182,7 +1175,6 @@ function getEditLogActionType(log: {
 
   return 'edit';
 }
-
 
 async function getCurrentWikiPageAuthor(pageId: number): Promise<{
   authorId: number | null;

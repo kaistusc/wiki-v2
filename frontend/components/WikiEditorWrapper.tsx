@@ -41,6 +41,7 @@ export default function WikiEditorWrapper({
 
   const [editMessage, setEditMessage] = useState('');
   const [isMinor, setIsMinor] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const goToViewMode = () => {
@@ -55,7 +56,7 @@ export default function WikiEditorWrapper({
   };
 
   const handleSave = async () => {
-    if (isSaving) return;
+    if (isSaving || isUploading) return;
 
     try {
       setIsSaving(true);
@@ -70,7 +71,7 @@ export default function WikiEditorWrapper({
       setEditMessage('');
       setIsMinor(false);
 
-      goToViewMode();
+      if (!isNewPage) goToViewMode();
     } finally {
       setIsSaving(false);
     }
@@ -78,7 +79,12 @@ export default function WikiEditorWrapper({
 
   return (
     <>
-      <MarkdownEditor initialMarkdown={markdown} onChange={setMarkdown} />
+      <MarkdownEditor
+        initialMarkdown={markdown}
+        onChange={setMarkdown}
+        isUploading={isUploading}
+        onUploadingChange={setIsUploading}
+      />
 
       <div className="mt-4 space-y-3 border-t border-gray-200 pt-4">
         {!isNewPage && (
@@ -111,7 +117,7 @@ export default function WikiEditorWrapper({
           onClick={() => {
             void handleSave();
           }}
-          disabled={isSaving}
+          disabled={isSaving || isUploading}
           className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSaving ? '저장 중...' : '저장'}

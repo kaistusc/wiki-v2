@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import Image from 'next/image';
 import { Inter } from 'next/font/google';
 
@@ -7,6 +6,8 @@ import './globals.css';
 
 import { buildTree, NavNode } from '@/lib/buildTree';
 import { fetchAllPages } from '@/lib/wiki';
+import { PagePermissionProvider } from '@/components/PagePermissions';
+import Link from '@/components/WikiLink';
 import WikiTabs from '@/components/WikiTabs';
 import SearchBar from '@/components/SearchBar';
 import WikiLoginButton from '@/components/WikiLoginButton';
@@ -92,13 +93,6 @@ export default async function RootLayout({
               <h3 className="text-xs font-bold text-[#54595D] mb-2 pb-1 uppercase tracking-tighter cursor-default ml-1">
                 문서 목록
               </h3>
-              <ul className="text-[12px] leading-[14px] text-[#0745AD] ml-2">
-                <li className="mb-1">
-                  <Link href="/logs" className="hover:underline">
-                    모든 공개 기록
-                  </Link>
-                </li>
-              </ul>
               <nav className="ml-2">
                 <Tree node={tree} />
               </nav>
@@ -120,26 +114,13 @@ export default async function RootLayout({
                   </Link>
                 </li>
                 <li className="mb-1">
-                  <Link href="#" className="hover:underline">
+                  <Link href="/upload" className="hover:underline">
                     파일 올리기
                   </Link>
                 </li>
                 <li className="mb-1">
                   <Link href="/docs/wanted" className="hover:underline">
                     작성이 필요한 문서
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            <div className="mb-6">
-              <h3 className="text-xs font-bold text-[#54595D] mb-2 pb-1 uppercase tracking-tighter cursor-default ml-1">
-                편집 기록
-              </h3>
-              <ul className="text-[12px] leading-[14px] text-[#0745AD] ml-2">
-                <li className="mb-1">
-                  <Link href="/logs" className="hover:underline">
-                    모든 공개 기록
                   </Link>
                 </li>
               </ul>
@@ -153,18 +134,20 @@ export default async function RootLayout({
               <WikiLoginButton allPages={pages} />
             </div>
 
-            {/* 탭(Tab) & 검색창 영역 */}
-            <div className="flex items-end h-[2rem] relative">
-              <WikiTabs />
-              <div className="mb-1">
-                <SearchBar />
+            <PagePermissionProvider>
+              {/* 탭(Tab) & 검색창 영역 */}
+              <div className="flex flex-col-reverse lg:flex-row items-end relative">
+                <WikiTabs />
+                <div className="mb-1 relative z-20">
+                  <SearchBar />
+                </div>
               </div>
-            </div>
 
-            {/* 메인 콘텐츠 박스 */}
-            <main className="bg-white border border-[#A7D7F9] p-8 min-h-[600px] relative -mt-[1px] z-0 shadow-sm">
-              <div className="text-[14px] leading-[1.4]">{children}</div>
-            </main>
+              {/* 메인 콘텐츠 박스 */}
+              <main className="bg-white border border-[#A7D7F9] p-8 min-h-[600px] relative -mt-[1px] z-0 shadow-sm">
+                <div className="text-[14px] leading-[1.4]">{children}</div>
+              </main>
+            </PagePermissionProvider>
 
             {/* 푸터 */}
             <footer className="mt-4 text-xs text-[#54595D] text-center leading-5 px-4">

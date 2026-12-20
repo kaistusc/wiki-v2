@@ -1,6 +1,5 @@
 // app/docs/wanted/page.tsx
-import Link from 'next/link';
-
+import Link from '@/components/WikiLink';
 import { fetchAllPagesWithContent } from '@/lib/wiki';
 import { analyzeWantedPages } from '@/lib/wantedPages';
 

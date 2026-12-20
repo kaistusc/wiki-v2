@@ -13,11 +13,45 @@ body {
   font-family: var(--font-inter), sans-serif;
 }
 
-.toastui-editor-contents h1 .toc-anchor,
-.toastui-editor-contents h2 .toc-anchor,
-.toastui-editor-contents h3 .toc-anchor,
-.toastui-editor-contents h4 .toc-anchor {
-  display: none !important;
+:is(.wiki-prose, .toastui-editor-contents) :is(h1, h2, h3, h4, h5, h6) .toc-anchor {
+  display: none;
+}
+
+.wiki-prose :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.35em 0 0.5em;
+  color: #111827;
+  font-weight: 700;
+  line-height: 1.35;
+  scroll-margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.wiki-prose > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0.75em;
+}
+
+.wiki-prose :is(h1, h2) {
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.wiki-prose h1 {
+  font-size: 1.75em;
+}
+.wiki-prose h2 {
+  font-size: 1.5em;
+}
+.wiki-prose h3 {
+  font-size: 1.25em;
+}
+.wiki-prose h4 {
+  font-size: 1.125em;
+}
+.wiki-prose h5 {
+  font-size: 1em;
+}
+.wiki-prose h6 {
+  font-size: 0.9375em;
 }
 
 .toastui-editor-popup,
@@ -47,6 +81,25 @@ body {
   }
 }
 
+.wiki-prose > p {
+  margin-block: 0.65em;
+}
+
+.wiki-prose > ol,
+.wiki-prose > ul {
+  margin-block: 0.75em;
+  padding-inline-start: 1.6em;
+  list-style-type: decimal;
+}
+
+.wiki-prose > ul {
+  list-style-type: disc;
+}
+
+.wiki-prose > :is(ol, ul) > li + li {
+  margin-top: 0.35em;
+}
+
 .wiki-prose sup a,
 .wiki-prose a[data-footnote-ref],
 .wiki-prose a[id^='fnref'] {
@@ -67,6 +120,12 @@ body {
   display: none;
 }
 
+/* 기존 문서에는 구분선이 없으므로 원본 링크 단락에도 같은 스타일을 적용한다. */
+.wiki-prose hr:has(+ .wiki-pdf-source) {
+  display: none;
+}
+
+.wiki-prose .wiki-pdf-source,
 .wiki-prose section.footnotes {
   margin-top: 2rem;
   margin-bottom: 1rem;
@@ -106,6 +165,39 @@ body {
   padding: 0;
 }
 
+.wiki-footnote-preview:not([hidden]) {
+  display: flex;
+  position: fixed;
+  z-index: 99999;
+  gap: 6px;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 24px));
+  max-height: 45vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: white;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 8px 12px;
+  box-shadow: 0 4px 16px #0002;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.wiki-footnote-preview > strong {
+  color: #0745ad;
+}
+
+:is(.wiki-prose .footnotes, .wiki-footnote-preview)
+  a[href]:not(
+    :where(.footnote-backref, .reversefootnote, [data-footnote-backref], [href^='#fnref'])
+  ) {
+  color: #0745ad;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 /* 4. 뒤로가기(↩) 화살표 아이콘 */
 .wiki-prose a.data-footnote-backref,
 .wiki-prose a[data-footnote-backref],
@@ -113,4 +205,38 @@ body {
   color: #2563eb;
   text-decoration: none;
   margin-left: 6px;
+}
+
+.wiki-prose a[href^='/uploads/'],
+.wiki-prose a.wiki-attachment {
+  color: #0745ad;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Toast UI가 커스텀 버튼의 바깥 래퍼에 기본 툴바 여백을 적용한다. */
+.toastui-editor-defaultUI .toastui-editor-toolbar-item-wrapper > button.wiki-toolbar-action {
+  display: flex;
+  margin: 0;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: #555;
+}
+
+.toastui-editor-defaultUI button.wiki-toolbar-action:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+:is(.toastui-editor-contents, .wiki-prose) ol.wiki-date-line {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+:is(.toastui-editor-contents, .wiki-prose) ol.wiki-date-line > li::before {
+  content: none;
 }

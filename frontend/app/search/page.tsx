@@ -1,5 +1,4 @@
-import Link from 'next/link';
-
+import Link from '@/components/WikiLink';
 import { searchWikiPages, SearchResultItem } from '@/lib/wiki';
 
 interface SearchPageProps {

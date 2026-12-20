@@ -190,7 +190,7 @@ function calculatePermissions(groups: GroupRow[], pagePath: string) {
   };
 }
 
-async function getUserGroups(userId: string): Promise<GroupRow[]> {
+async function getGroups(userId: string | null, includeAll: boolean) {
   const client = await pool.connect();
 
   try {
@@ -199,17 +199,20 @@ async function getUserGroups(userId: string): Promise<GroupRow[]> {
       SELECT
         g.id,
         g.name,
+        ug."userId" IS NOT NULL AS member,
         g.permissions,
         g."pageRules" AS page_rules
       FROM groups g
-      INNER JOIN "userGroups" ug
+      LEFT JOIN "userGroups" ug
         ON ug."groupId" = g.id
-      WHERE ug."userId" = $1
+        AND ug."userId" = $1
+      WHERE $2 OR ug."userId" IS NOT NULL
+      ORDER BY g.name
       `,
-      [Number(userId)]
+      [userId ? Number(userId) : null, includeAll]
     );
 
-    return result.rows as GroupRow[];
+    return result.rows as (GroupRow & { member: boolean })[];
   } finally {
     client.release();
   }
@@ -221,15 +224,7 @@ export async function GET(req: Request) {
   const token = cookieStore.get('wikijs_token')?.value ?? null;
   const userId = cookieStore.get('wikijs_user_id')?.value ?? null;
 
-  if (!token || !userId) {
-    return NextResponse.json({
-      loggedIn: false,
-      canEdit: false,
-      canCreate: false,
-      canDelete: false,
-      message: '로그인이 필요합니다.',
-    });
-  }
+  const loggedIn = Boolean(token && userId);
 
   const url = new URL(req.url);
 
@@ -240,7 +235,7 @@ export async function GET(req: Request) {
   if (!path && mode !== 'create') {
     return NextResponse.json(
       {
-        loggedIn: true,
+        loggedIn,
         canEdit: false,
         canCreate: false,
         canDelete: false,
@@ -251,21 +246,33 @@ export async function GET(req: Request) {
   }
 
   try {
-    const groups = await getUserGroups(userId);
-    const result = calculatePermissions(groups, path);
+    const includeGroups = mode !== 'create';
+    const groups = await getGroups(loggedIn ? userId : null, includeGroups);
+    const result = calculatePermissions(
+      groups.filter((group) => group.member),
+      path
+    );
+    const editGroups =
+      includeGroups && !result.canEdit
+        ? groups
+            .filter((group) => calculatePermissions([group], path).canEdit)
+            .map((group) => group.name)
+        : [];
 
     return NextResponse.json({
-      loggedIn: true,
+      loggedIn,
       pageId,
       path,
       ...result,
+      editGroups,
+      ...(!loggedIn && { message: '로그인이 필요합니다.' }),
     });
   } catch (error) {
     console.error('[page-permissions] failed:', error);
 
     return NextResponse.json(
       {
-        loggedIn: true,
+        loggedIn,
         canEdit: false,
         canCreate: false,
         canDelete: false,

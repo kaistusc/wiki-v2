@@ -1,114 +1,124 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+
+import { restoreDateLines } from '@/lib/markdownDates';
+
+const previewableFile =
+  /\.(pdf|jpe?g|png|gif|webp|avif|bmp|ico|txt|json|mp3|wav|ogg|m4a|mp4|webm|m4v)$/i;
+
+function configureLinks(container: HTMLElement) {
+  for (const link of container.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    const href = link.getAttribute('href')?.trim();
+    if (!href || href.startsWith('#')) {
+      link.removeAttribute('target');
+      continue;
+    }
+    if (link.protocol !== 'https:' && link.protocol !== 'http:') continue;
+
+    link.target = '_blank';
+    link.relList.remove('opener');
+    link.relList.add('noopener', 'noreferrer');
+
+    if (link.origin === window.location.origin && link.pathname.startsWith('/uploads/')) {
+      link.classList.add('wiki-attachment');
+      const paragraph = link.closest('p');
+      if (
+        /\.pdf$/i.test(link.pathname) &&
+        /^원본\s*PDF\s*:/i.test(paragraph?.textContent?.trim() ?? '')
+      ) {
+        paragraph?.classList.add('wiki-pdf-source');
+      }
+      if (previewableFile.test(link.pathname)) {
+        link.removeAttribute('download');
+      } else {
+        link.download = link.textContent?.trim() || '';
+      }
+    }
+  }
+}
 
 interface Props {
   content: string;
 }
 
-interface TooltipState {
-  visible: boolean;
-  content: string;
-  number: number | null;
-  x: number;
-  y: number;
-}
-
 export default function MarkdownViewer({ content }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [tooltip, setTooltip] = useState<TooltipState>({
-    visible: false,
-    content: '',
-    number: null,
-    x: 0,
-    y: 0,
-  });
+  const previewRef = useRef<HTMLDivElement>(null);
+
+  // 같은 본문을 다시 렌더링할 때 React가 링크 속성을 덮어쓰지 않도록 한다.
+  const markup = useMemo(() => ({ __html: content }), [content]);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    configureLinks(container);
+    restoreDateLines(container);
+  }, [markup]);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    const preview = previewRef.current;
+    if (!container || !preview) return;
 
-    // 주석 위 마우스 호버링 처리
-    const handleMouseOver = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const link = target.closest('a');
-      if (!link) return;
-
-      // 하단 각주 영역이거나, 위로 올라가는 백링크인 경우 툴팁 무시
-      if (
-        link.closest('.footnotes, section.footnotes') ||
-        link.getAttribute('href')?.includes('fnref')
-      ) {
-        return;
-      }
-
-      const href = link.getAttribute('href') || '';
-      if (!href.includes('#fn')) return;
-
-      // 각주 번호 추출
-      const numMatch = href.match(/\d+/);
-      if (!numMatch) return;
-      const footnoteNumber = parseInt(numMatch[0], 10);
-
-      // 확정된 하단 각주 태그(id="fn{num}") 탐색
-      const footnoteEl = document.getElementById(`fn${footnoteNumber}`);
-
-      if (!footnoteEl) return;
-
-      // 각주 내용 복제 후 불필요한 요소 제거
-      const clone = footnoteEl.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll('a, button').forEach((el) => el.remove());
-      const text = clone.textContent?.trim() || '';
-
-      if (!text) return;
-
-      // 툴팁 위치 계산
-      const rect = link.getBoundingClientRect();
-      setTooltip({
-        visible: true,
-        content: text,
-        number: footnoteNumber,
-        x: rect.left,
-        y: rect.bottom + 8,
-      });
+    let hideTimer: number | undefined;
+    const keepOpen = () => window.clearTimeout(hideTimer);
+    const close = () => {
+      keepOpen();
+      preview.hidden = true;
     };
+    const scheduleClose = () => {
+      keepOpen();
+      hideTimer = window.setTimeout(close, 220);
+    };
+    const reference = (event: Event) =>
+      event.target instanceof Element
+        ? event.target.closest<HTMLAnchorElement>('a[href^="#fn"]:not([href^="#fnref"])')
+        : null;
 
-    // 주석 위 마우스 아웃 처리
-    const handleMouseOut = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.closest('a')) {
-        setTooltip((prev) => ({ ...prev, visible: false }));
-      }
+    const show = (event: Event) => {
+      const link = reference(event);
+      if (!link || link.closest('.footnotes')) return;
+      const number = link.hash.match(/^#fn(\d+)$/)?.[1];
+      if (!number) return;
+      const note = container.querySelector<HTMLElement>(`#fn${number}`);
+      if (!note) return;
+
+      keepOpen();
+      // 이미 렌더링된 서식을 유지하고, 본문 복귀 링크와 중복 ID만 제거한다.
+      const body = document.createElement('div');
+      for (const node of note.childNodes) body.append(node.cloneNode(true));
+      body
+        .querySelectorAll(
+          'a.footnote-backref, a[data-footnote-backref], a.reversefootnote, a[href^="#fnref"]'
+        )
+        .forEach((el) => el.remove());
+      body.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+      const label = document.createElement('strong');
+      label.textContent = `[${number}]`;
+      preview.replaceChildren(label, body);
+      preview.hidden = false;
+      const rect = link.getBoundingClientRect();
+      preview.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - preview.offsetWidth - 12))}px`;
+      const below = rect.bottom + 6;
+      preview.style.top = `${below + preview.offsetHeight <= window.innerHeight - 8 ? below : Math.max(8, rect.top - preview.offsetHeight - 6)}px`;
+    };
+    const leave = (event: Event) => {
+      if (reference(event)) scheduleClose();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
     };
 
     // 각주 링크 클릭 처리 (백링크 스크롤)
     const handleClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const link = target.closest('a');
-      if (!link) return;
+      const link = e.target instanceof Element ? e.target.closest('a') : null;
+      const href = link?.getAttribute('href');
+      if (!href || !/^#fnref\d+(?::\d+)?$/.test(href)) return;
 
-      const href = link.getAttribute('href') || '';
-      if (!href.includes('#')) return;
-
-      const isBackToTop = href.includes('fnref');
-
-      if (!isBackToTop) return;
-
-      e.preventDefault();
-      e.stopPropagation();
-
-      setTooltip((prev) => ({ ...prev, visible: false }));
-
-      const numMatch = href.match(/\d+/);
-      if (!numMatch) return;
-      const num = parseInt(numMatch[0], 10);
-
-      // 태그 탐색
-      const targetEl = document.getElementById(`fnref${num}`);
-
+      const targetEl = document.getElementById(href.slice(1));
       if (targetEl) {
-        window.history.pushState(null, '', `#fnref${num}`);
-
+        e.preventDefault();
+        window.history.pushState(null, '', href);
         const targetRect = targetEl.getBoundingClientRect();
         const absoluteTop = targetRect.top + window.scrollY;
 
@@ -119,14 +129,25 @@ export default function MarkdownViewer({ content }: Props) {
       }
     };
 
-    container.addEventListener('mouseover', handleMouseOver);
-    container.addEventListener('mouseout', handleMouseOut);
-    container.addEventListener('click', handleClick);
+    const controller = new AbortController();
+    const { signal } = controller;
+    container.addEventListener('mouseover', show, { signal });
+    container.addEventListener('mouseout', leave, { signal });
+    container.addEventListener('focusin', show, { signal });
+    container.addEventListener('focusout', leave, { signal });
+    container.addEventListener('click', close, { signal });
+    container.addEventListener('click', handleClick, { signal });
+    preview.addEventListener('mouseenter', keepOpen, { signal });
+    preview.addEventListener('mouseleave', scheduleClose, { signal });
+    preview.addEventListener('focusin', keepOpen, { signal });
+    preview.addEventListener('focusout', scheduleClose, { signal });
+    window.addEventListener('keydown', escape, { signal });
+    window.addEventListener('scroll', close, { signal });
+    window.addEventListener('resize', close, { signal });
 
     return () => {
-      container.removeEventListener('mouseover', handleMouseOver);
-      container.removeEventListener('mouseout', handleMouseOut);
-      container.removeEventListener('click', handleClick);
+      close();
+      controller.abort();
     };
   }, [content]);
 
@@ -136,37 +157,10 @@ export default function MarkdownViewer({ content }: Props) {
       <div
         ref={containerRef}
         className="wiki-prose prose max-w-none text-[16px] leading-relaxed text-gray-800"
-        dangerouslySetInnerHTML={{ __html: content }}
+        dangerouslySetInnerHTML={markup}
       />
 
-      {/* 툴팁 */}
-      {tooltip.visible && (
-        <div
-          style={{
-            position: 'fixed',
-            left: `${tooltip.x}px`,
-            top: `${tooltip.y}px`,
-            zIndex: 99999,
-            backgroundColor: '#ffffff',
-            border: '1px solid #cbd5e1',
-            borderRadius: '6px',
-            padding: '8px 12px',
-            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
-            maxWidth: '380px',
-            fontSize: '13px',
-            lineHeight: '1.45',
-            color: '#1e293b',
-            pointerEvents: 'none',
-          }}
-        >
-          {tooltip.number && (
-            <span style={{ color: '#0745AD', fontWeight: 'bold', marginRight: '6px' }}>
-              [{tooltip.number}]
-            </span>
-          )}
-          <span>{tooltip.content}</span>
-        </div>
-      )}
+      <div ref={previewRef} className="wiki-footnote-preview" hidden />
     </div>
   );
 }
