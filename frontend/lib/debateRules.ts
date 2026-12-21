@@ -55,6 +55,17 @@ export function splitRefs(text: string, maxSeq: number): (string | number)[] {
   return parts;
 }
 
+/** Accepts a wiki path, optionally pasted as `/docs/...` or URL-encoded. */
+export function normalizeWikiPath(value: unknown): string | null {
+  const raw = cleanText(value, 1000)?.replace(/^\/+/, '').replace(/^docs\//, '');
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export function debateHref(path: string, threadId?: number, seq?: number) {
   const docPath = path.split('/').map(encodeURIComponent).join('/');
   return (

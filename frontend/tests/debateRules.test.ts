@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { canComment, cleanText, debateHref, splitRefs, systemMessage } from '../lib/debateRules';
+import {
+  canComment,
+  cleanText,
+  debateHref,
+  normalizeWikiPath,
+  splitRefs,
+  systemMessage,
+} from '../lib/debateRules';
 
 void test('cleanText', () => {
   assert.equal(cleanText('  주제  ', 100), '주제');
@@ -48,4 +55,12 @@ void test('debateHref', () => {
   );
   assert.equal(debateHref('home', 7), '/docs/home?mode=debate&thread=7');
   assert.equal(debateHref('home', 7, 3), '/docs/home?mode=debate&thread=7#c3');
+});
+
+void test('normalizeWikiPath', () => {
+  assert.equal(normalizeWikiPath(' 학생 단체/총학생회 '), '학생 단체/총학생회');
+  assert.equal(normalizeWikiPath('/docs/%ED%95%99%EC%83%9D%ED%9A%8C%EA%B4%80'), '학생회관');
+  assert.equal(normalizeWikiPath('/home'), 'home');
+  assert.equal(normalizeWikiPath('100%'), '100%');
+  assert.equal(normalizeWikiPath('  '), null);
 });
