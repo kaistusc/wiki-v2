@@ -12,6 +12,7 @@ const MarkdownEditor = dynamic(() => import('./WikiEditor'), {
     </div>
   ),
 });
+import { systemLists } from '@/lib/dynamicList';
 import { pagesByTitle } from '@/lib/organization';
 import { shortDocumentLinks } from '@/lib/documentLink';
 import { editableTemplate, templateSource } from '@/lib/templateEdit';
@@ -21,11 +22,14 @@ import Link from '@/components/WikiLink';
 import { storageToEditor, editorToStorage } from '@/lib/wikiLinkTransform';
 import { WikiRevisionMetaInput } from '@/lib/wiki';
 
+import { useLocalDraft, type DraftControl } from './useLocalDraft';
+import { ContentDiff } from './VersionDiffView';
 import { DesignPreview } from './TemplateFields';
 import { DocumentInsertButton } from './DocumentPicker';
 import TemplateBuilder from './TemplateBuilder';
 
 type Props = {
+  draftControl: DraftControl;
   storedContent: string;
   allPages: { id: number; title: string; path: string }[];
   onSave: (markdownForStorage: string, revisionMeta: WikiRevisionMetaInput) => Promise<void>;
@@ -34,6 +38,7 @@ type Props = {
 };
 
 export default function WikiEditorWrapper({
+  draftControl,
   storedContent,
   allPages,
   onSave,
@@ -74,6 +79,23 @@ export default function WikiEditorWrapper({
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  const [generation, setGeneration] = useState(0);
+  const [initial] = useState(markdown);
+  const [visualDraft, setVisualDraft] = useState<string>();
+  const draftText =
+    visual && template?.design && visualDraft !== undefined ? visualDraft : markdown;
+  const [compare, setCompare] = useState(false);
+  const draftNotice = useLocalDraft(
+    draftControl,
+    { markdown: draftText, editMessage, isMinor },
+    (data) => {
+      setMarkdown(data.markdown);
+      setEditMessage(data.editMessage);
+      setIsMinor(data.isMinor);
+      setGeneration((n) => n + 1);
+      setVisual(false);
+    }
+  );
   const handleSave = async () => {
     if (isSaving || isUploading || (template && !template.design)) return;
 
@@ -95,26 +117,42 @@ export default function WikiEditorWrapper({
 
   if (visual && template?.design)
     return (
-      <TemplateBuilder
-        initial={template.design}
-        initialTitle={heading.slice(2)}
-        pages={allPages}
-        showSource={(draft) => {
-          setMarkdown(heading + '\n' + templateSource(body, draft));
-          setVisual(false);
-        }}
-        onSave={(source) => {
-          const draft = readDesign(source.slice(source.indexOf('\n') + 1));
-          if (!draft) throw new Error('틀 구성을 확인하세요.');
-          return onSave(storage(templateSource(body, draft)), {
-            editMessage: editMessage.trim() || '틀 구성 수정',
-            isMinor,
-          });
-        }}
-      />
+      <>
+        {draftNotice}
+        <TemplateBuilder
+          initial={template.design}
+          onDraft={(design) => setVisualDraft(heading + '\n' + templateSource(body, design))}
+          initialTitle={heading.slice(2)}
+          pages={allPages}
+          showSource={(draft) => {
+            setMarkdown(heading + '\n' + templateSource(body, draft));
+            setVisual(false);
+          }}
+          onSave={(source) => {
+            const draft = readDesign(source.slice(source.indexOf('\n') + 1));
+            if (!draft) throw new Error('틀 구성을 확인하세요.');
+            return onSave(storage(templateSource(body, draft)), {
+              editMessage: editMessage.trim() || '틀 구성 수정',
+              isMinor,
+            });
+          }}
+        />
+        <button
+          className="wiki-section-action"
+          type="button"
+          aria-expanded={compare}
+          onClick={() => setCompare(!compare)}
+        >
+          {compare ? '변경 사항 닫기' : '변경 사항 보기'}
+        </button>
+        {compare && (
+          <ContentDiff before={initial} after={draftText} left="편집 전" right="내 초안" />
+        )}
+      </>
     );
   return (
     <>
+      {draftNotice}
       {template ? (
         <>
           <div className="vt-tools mb-4">
@@ -160,6 +198,7 @@ export default function WikiEditorWrapper({
         </>
       ) : (
         <MarkdownEditor
+          key={generation}
           templates={allPages}
           initialMarkdown={markdown}
           onChange={setMarkdown}
@@ -168,6 +207,23 @@ export default function WikiEditorWrapper({
         />
       )}
 
+      {!template && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-[#0645ad]">자동 목록 넣는 법</summary>
+          <p>본문에 아래 예시를 입력하면 읽기 화면에서 목록이 자동으로 갱신됩니다.</p>
+          <ul className="list-disc pl-5">
+            <li>
+              분류별 최신 문서 · <code>{'{{문서목록|분류=회의록|개수=10}}'}</code>
+            </li>
+            <li>
+              바로 아래 문서 · <code>{'{{하위문서|정렬=이름순}}'}</code>
+            </li>
+            <li>
+              최근 수정한 문서 · <code>{'{{최근바뀜|개수=5}}'}</code>
+            </li>
+          </ul>
+        </details>
+      )}
       {used.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer font-bold">
@@ -176,6 +232,8 @@ export default function WikiEditorWrapper({
           <ul className="mt-2 list-disc pl-6">
             {used.map((title) => {
               const page = templates.find((p) => p.title === title);
+              if (!page && systemLists.includes(title))
+                return <li key={title}>{title} (자동 목록)</li>;
               return (
                 <li key={title}>
                   <Link
@@ -221,7 +279,6 @@ export default function WikiEditorWrapper({
             </label>
           </>
         )}
-
         <button
           type="button"
           onClick={() => {
@@ -231,7 +288,23 @@ export default function WikiEditorWrapper({
           className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSaving ? '저장 중...' : '저장'}
+        </button>{' '}
+        <button
+          type="button"
+          className="wiki-section-action"
+          aria-expanded={compare}
+          onClick={() => setCompare(!compare)}
+        >
+          {compare ? '변경 사항 닫기' : '변경 사항 보기'}
         </button>
+        {compare && (
+          <ContentDiff
+            before={isNewPage ? '' : initial}
+            after={draftText}
+            left="편집 전"
+            right="내 초안"
+          />
+        )}
       </div>
     </>
   );

@@ -8,11 +8,13 @@ import { configureLinks } from '@/lib/configureLinks';
 import { restoreDateLines } from '@/lib/markdownDates';
 
 interface Props {
+  editSections?: { title: string; level: number; start: number }[];
+  version?: string;
   content: string;
   pages?: TemplatePage[];
 }
 
-export default function MarkdownViewer({ content, pages }: Props) {
+export default function MarkdownViewer({ content, pages, editSections, version }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
 
@@ -24,6 +26,30 @@ export default function MarkdownViewer({ content, pages }: Props) {
     configureLinks(container, pages);
     restoreDateLines(container);
   }, [markup, pages]);
+
+  useEffect(() => {
+    const root = containerRef.current;
+    if (!root || !editSections || !version) return;
+    const links: HTMLAnchorElement[] = [];
+    let cursor = 0;
+    for (const h of root.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      const label = h.textContent?.replace(/¶/g, '').trim();
+      const i = editSections.findIndex(
+        (s, index) => index >= cursor && s.level === Number(h.tagName[1]) && s.title === label
+      );
+      if (i === -1) continue;
+      cursor = i + 1;
+      const link = document.createElement('a');
+      link.href =
+        '?mode=edit&section=' + editSections[i].start + '&base=' + encodeURIComponent(version);
+      link.className = 'wiki-section-action wiki-section-edit ml-2';
+      link.setAttribute('aria-label', label + ' 문단 편집');
+      link.innerText = '편집';
+      h.append(link);
+      links.push(link);
+    }
+    return () => links.forEach((a) => a.remove());
+  }, [markup, editSections, version]);
 
   useEffect(() => {
     const container = containerRef.current;

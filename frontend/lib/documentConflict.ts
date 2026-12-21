@@ -2,7 +2,7 @@ import { parentPath } from './organization';
 import { slugify } from './parseMarkdown';
 import { templateTitle } from './templateSyntax';
 
-export type DocumentSummary = { id: number; title: string; path: string };
+export type DocumentSummary = { updatedAt?: string; id: number; title: string; path: string };
 
 function key(title: string) {
   const normalized = title.trim().normalize();

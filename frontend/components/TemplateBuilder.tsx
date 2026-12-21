@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { slugify } from '@/lib/parseMarkdown';
 import { templateTitle, type TemplatePage } from '@/lib/templateSyntax';
@@ -60,6 +60,7 @@ type Props = {
   pages: TemplatePage[];
   initialTitle: string;
   initial?: Design;
+  onDraft?: (design: Design) => void;
   showSource?: (design: Design) => void;
   onSave: (source: string) => Promise<void>;
 };
@@ -69,6 +70,7 @@ export default function TemplateBuilder({
   initial,
   onSave,
   showSource,
+  onDraft,
 }: Props) {
   const [name, setName] = useState(templateTitle(initialTitle).slice(2));
   const [drafts, setDrafts] = useState(() =>
@@ -76,6 +78,10 @@ export default function TemplateBuilder({
   );
   const [index, setIndex] = useState(initial ? types.indexOf(initial.type) : 0);
   const d = drafts[index];
+  const reportDraft = useEffectEvent((design: Design) => onDraft?.(design));
+  useEffect(() => {
+    reportDraft(d);
+  }, [d]);
   const [open, setOpen] = useState<string | undefined>(d.fields[0]?.id);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);

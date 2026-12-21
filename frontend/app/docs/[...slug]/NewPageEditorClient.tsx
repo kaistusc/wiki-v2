@@ -107,7 +107,7 @@ export default function NewPageEditorClient({
     };
   }, [parentPath]);
 
-  const { handleSave, dialog, settings } = useDocumentSave(
+  const { draftControl, handleSave, dialog, settings } = useDocumentSave(
     allPages,
     selectedParent,
     undefined,
@@ -140,6 +140,7 @@ export default function NewPageEditorClient({
       {dialog}
       {settings}
       <WikiEditorWrapper
+        draftControl={draftControl}
         contextPath={selectedParent}
         storedContent={markdown}
         allPages={allPages}

@@ -4,6 +4,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigat
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { sections, replaceSection } from '@/lib/sections';
 import { Breadcrumbs, RelatedDocuments } from '@/components/DocumentNavigation';
 import HistoryView from '@/components/HistoryView';
 import MarkdownViewer from '@/components/MarkdownViewer';
@@ -67,11 +68,18 @@ export function ClientEditor({
   const oldPath = decodedSlug.join('/');
 
   const permissions = usePagePermissions();
+  const parts = !isTemplate && permissions?.canEdit ? sections(page.content) : [];
+  const sectionKey = searchParams.get('section');
+  const part = parts.find((s) => String(s.start) === sectionKey);
+  const initialBody = part
+    ? page.content.split('\n').slice(part.start, part.end).join('\n')
+    : page.content;
   const [selectedParent, setParent] = useState(decodedSlug.slice(0, -1).join('/'));
-  const { handleSave, dialog, settings } = useDocumentSave(
+  const { draftControl, handleSave, dialog, settings } = useDocumentSave(
     allPages,
     selectedParent,
     {
+      updatedAt: page.updatedAt,
       id: page.id,
       path: oldPath,
       canDelete: !!permissions?.canDelete,
@@ -271,6 +279,15 @@ export function ClientEditor({
       );
     }
 
+    if (sectionKey !== null && (!part || searchParams.get('base') !== page.updatedAt))
+      return (
+        <p>
+          문단 위치가 변경되었습니다.{' '}
+          <a className="text-[#0645ad]" href={pathname}>
+            최신 문서에서 다시 선택하세요.
+          </a>
+        </p>
+      );
     return (
       <div className={isTemplate ? 'w-full min-w-0' : 'max-w-5xl mx-auto p-6'}>
         {isTemplate && (
@@ -280,13 +297,26 @@ export function ClientEditor({
           </header>
         )}
         {dialog}
-        {settings}
+        {part ? (
+          <p className="mb-3">‘{part.title}’ 문단과 하위 문단을 편집하고 있습니다.</p>
+        ) : (
+          settings
+        )}
         <WikiEditorWrapper
+          draftControl={draftControl}
           contextPath={oldPath}
-          storedContent={`# ${title}\n${page.content}`}
+          storedContent={part ? initialBody : `# ${title}\n${page.content}`}
           allPages={allPages}
           isNewPage={false}
-          onSave={handleSave}
+          onSave={
+            part
+              ? (markdown, meta) =>
+                  handleSave('# ' + title + '\n' + replaceSection(page.content, part, markdown), {
+                    ...meta,
+                    editMessage: '/* ' + part.title + ' */ ' + (meta.editMessage ?? ''),
+                  })
+              : handleSave
+          }
         />
 
         <div className="mt-4 text-center">
@@ -316,7 +346,18 @@ export function ClientEditor({
   );
   return (
     <main className="wiki-document max-w-none p-0">
-      <Breadcrumbs path={oldPath} pages={allPages} />
+      <div className="flex flex-wrap justify-between gap-x-4">
+        <Breadcrumbs path={oldPath} pages={allPages} />
+        <nav className="mb-2 text-xs text-[#0645ad]">
+          <a className="hover:underline" href={'/info/' + page.id + '#links'}>
+            여기를 가리키는 문서
+          </a>{' '}
+          ·{' '}
+          <a className="hover:underline" href={'/info/' + page.id}>
+            문서 정보
+          </a>
+        </nav>
+      </div>
       <header className="wiki-category-title">
         <h1>{title}</h1>
         {!isCategory && permissions?.canCreate && (
@@ -338,7 +379,12 @@ export function ClientEditor({
       {(!isCategory || page.content.trim()) && (
         <div className="document-columns flex flex-col gap-6 pt-6 lg:flex-row lg:gap-8">
           <article className="order-3 lg:order-1 flex-1 min-w-0 prose prose-slate max-w-none text-gray-800 leading-relaxed text-[16px]">
-            <MarkdownViewer pages={allPages} content={body} />
+            <MarkdownViewer
+              pages={allPages}
+              content={body}
+              editSections={parts}
+              version={page.updatedAt}
+            />
           </article>
           <aside className="order-1 lg:order-2 lg:w-64 lg:shrink-0 z-10 empty:hidden">
             <TableOfContents content={body} />

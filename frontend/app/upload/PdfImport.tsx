@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 
+import type { DraftControl } from '@/components/useLocalDraft';
 import type { Draft } from '@/components/useDocumentSave';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
 import { parseMarkdown, slugify } from '@/lib/parseMarkdown';
@@ -11,12 +12,13 @@ import { escapeMarkdown } from '@/lib/pdfMarkdown';
 import { uploadFile } from '@/lib/upload';
 
 type Props = {
+  draftControl: DraftControl;
   parent: string;
   allPages: { id: number; title: string; path: string }[];
   onSave: (draft: Draft) => Promise<void>;
 };
 
-export default function PdfImport({ allPages, onSave, parent }: Props) {
+export default function PdfImport({ draftControl, allPages, onSave, parent }: Props) {
   const [mode, setMode] = useState<PdfMode>('original');
   const [file, setFile] = useState<File>();
   const [title, setTitle] = useState('');
@@ -263,6 +265,7 @@ export default function PdfImport({ allPages, onSave, parent }: Props) {
       </div>
       {draft?.mode === 'markdown' && (
         <WikiEditorWrapper
+          draftControl={draftControl}
           contextPath={parent}
           storedContent={`# ${title}\n\n${draft.body}`}
           allPages={allPages}

@@ -5,6 +5,8 @@ import { useMemo, useState } from 'react';
 import type { WikiPageHistory } from '@/lib/wiki';
 import { renderWikiLinks } from '@/lib/wikiLinks';
 
+import Link from './WikiLink';
+import { usePagePermissions } from './PagePermissions';
 import MarkdownViewer from './MarkdownViewer';
 import VersionDiffView from './VersionDiffView';
 
@@ -379,7 +381,13 @@ function VersionPreview({
         <p className="mt-1">
           <button type="button" onClick={onBack} className="text-blue-600 hover:underline">
             역사로 돌아가기
-          </button>
+          </button>{' '}
+          <Link
+            className="wiki-section-action"
+            href={'/revision/' + version.pageId + '/' + version.versionId}
+          >
+            고유 링크
+          </Link>
         </p>
       </div>
 
@@ -399,6 +407,7 @@ export default function HistoryView({
   pageId,
   allPages,
 }: HistoryViewProps) {
+  const permissions = usePagePermissions();
   const [selectedVersion, setSelectedVersion] = useState<WikiPageVersion | null>(null);
   const [isLoadingVersion, setIsLoadingVersion] = useState(false);
 
@@ -976,6 +985,22 @@ export default function HistoryView({
                           {formattedDate}
                         </button>
 
+                        <Link
+                          prefetch={false}
+                          className="wiki-section-action"
+                          href={'/revision/' + pageId + '/' + item.versionId}
+                        >
+                          고유 링크
+                        </Link>
+                        {!isLatest && permissions?.canEdit && (
+                          <Link
+                            prefetch={false}
+                            className="wiki-section-action"
+                            href={'/revision/' + pageId + '/' + item.versionId + '#restore'}
+                          >
+                            복원 검토
+                          </Link>
+                        )}
                         <span className="font-semibold text-red-600">{displayAuthorName}</span>
 
                         <span className="text-gray-700">(</span>
@@ -986,9 +1011,17 @@ export default function HistoryView({
 
                         <span className="text-gray-700">|</span>
 
-                        <button type="button" className="text-blue-600 hover:underline">
-                          기여
-                        </button>
+                        {(item.displayAuthorId ?? item.authorId) ? (
+                          <Link
+                            prefetch={false}
+                            className="text-blue-600 hover:underline"
+                            href={'/recent?user=' + (item.displayAuthorId ?? item.authorId)}
+                          >
+                            기여
+                          </Link>
+                        ) : (
+                          <span>기여</span>
+                        )}
 
                         <span className="text-gray-700">)</span>
 

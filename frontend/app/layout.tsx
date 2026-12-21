@@ -31,6 +31,8 @@ const toolGroups = [
     links: [
       ['/write', '새 문서 만들기'],
       ['/upload', '파일 올리기'],
+      ['/files', '파일 모아보기'],
+      ['/special', '특수 문서 목록'],
     ],
     print: true,
   },

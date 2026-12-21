@@ -258,3 +258,128 @@
 .wiki-directory-index section {
   scroll-margin-top: 1rem;
 }
+
+/* 문서 및 기록 검색 */
+.wiki-search-panel {
+  margin-block: 1.1rem;
+  color: #202122;
+  font-size: 0.91rem;
+  line-height: 1.55;
+}
+.wiki-search-line {
+  display: flex;
+  margin-bottom: 0.5rem;
+}
+.wiki-search-panel :is(input:not([type='checkbox'], [type='hidden']), select) {
+  background: #fff;
+  border: 1px solid #72777d;
+  border-radius: 2px;
+  min-width: 0;
+  padding: 0.32rem 0.5rem;
+  max-width: 100%;
+  font: inherit;
+}
+.wiki-search-panel :is(input, select, summary):focus-visible {
+  outline: 2px solid #36c;
+  outline-offset: 1px;
+}
+.wiki-search-line input[type='search'] {
+  flex: 1;
+  padding: 0.55rem 0.8rem;
+  border-radius: 2px 0 0 2px;
+  font-size: 1rem;
+}
+.wiki-search-line button {
+  padding: 0.45rem 1.5rem;
+  background: #36c;
+  color: #fff;
+  border-radius: 0 2px 2px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wiki-search-line button:hover {
+  background: #3056a9;
+}
+.wiki-search-line button:disabled {
+  background: #72777d;
+  cursor: default;
+}
+.wiki-search-panel details {
+  border: 1px solid #c8ccd1;
+  background: #f8f9fa;
+}
+.wiki-search-panel details + details {
+  border-top: 0;
+}
+.wiki-search-panel summary {
+  cursor: pointer;
+  padding: 0.5rem 0.75rem;
+  font-weight: 600;
+}
+.wiki-search-panel summary::marker {
+  color: #36c;
+}
+.wiki-search-panel summary span {
+  margin-left: 1rem;
+  font-weight: 400;
+}
+.wiki-search-panel summary:hover {
+  background: #eaecf0;
+}
+.wiki-advanced-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.65rem 1.25rem;
+  padding: 0.4rem 1rem 1rem;
+}
+.wiki-advanced-fields label {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.wiki-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  align-items: center;
+  padding-block: 0.45rem;
+}
+.wiki-filter-row label {
+  max-width: 100%;
+}
+.wiki-filter-row input[type='checkbox'] {
+  accent-color: #36c;
+}
+.wiki-search-panel details .wiki-filter-row {
+  padding: 0.25rem 1rem 0.85rem;
+}
+.wiki-filter-row .wiki-reset {
+  margin-left: auto;
+}
+.wiki-category-directory a:hover,
+.wiki-wanted summary:hover {
+  text-decoration: underline;
+}
+.wiki-wanted {
+  padding-left: 2.25rem;
+  list-style: decimal;
+  line-height: 1.95;
+  overflow-wrap: anywhere;
+}
+.wiki-wanted details {
+  display: inline-block;
+  margin-left: 0.75rem;
+  vertical-align: top;
+  font-size: 0.875rem;
+  max-width: 100%;
+}
+.wiki-wanted summary {
+  color: #0645ad;
+  cursor: pointer;
+}
+.wiki-wanted details[open] {
+  display: block;
+}
+.wiki-category-directory .wiki-wanted a.wiki-missing {
+  color: #ba0000;
+}
