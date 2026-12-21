@@ -68,11 +68,20 @@ export function normalizeWikiPath(value: unknown): string | null {
   }
 }
 
-export function debateHref(path: string, threadId?: number, seq?: number) {
+/** Notices for input mistakes; the action redirects with `error=<code>` instead of crashing. */
+export const DEBATE_ERRORS: Record<string, string> = {
+  input: '내용을 확인해 주세요. 비어 있거나 너무 깁니다.',
+  login: '로그인이 필요합니다. 다시 로그인한 뒤 시도해 주세요.',
+  move: '옮길 문서를 찾을 수 없습니다. 문서 경로를 확인해 주세요.',
+  'move-denied': '옮길 문서에 대한 관리 권한이 없습니다.',
+};
+
+export function debateHref(path: string, threadId?: number, seq?: number, error?: string) {
   const docPath = path.split('/').map(encodeURIComponent).join('/');
   return (
     `/docs/${docPath}?mode=debate` +
     (threadId ? `&thread=${threadId}` : '') +
+    (error ? `&error=${error}` : '') +
     (threadId && seq ? `#c${seq}` : '')
   );
 }

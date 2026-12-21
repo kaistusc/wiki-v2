@@ -10,6 +10,7 @@ import {
 } from '@/lib/debateActions';
 import {
   CONTENT_MAX,
+  DEBATE_ERRORS,
   TOPIC_MAX,
   canComment,
   debateHref,
@@ -40,9 +41,9 @@ function formatDate(date: Date) {
   return date.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 }
 
-type Props = { pageId: number; path: string; title: string; threadId?: string };
+type Props = { pageId: number; path: string; title: string; threadId?: string; error?: string };
 
-export default async function DebateView({ pageId, path, title, threadId }: Props) {
+export default async function DebateView({ pageId, path, title, threadId, error }: Props) {
   const userId = await currentUserId();
   const isMod = userId
     ? await pageAccess(path)
@@ -55,6 +56,14 @@ export default async function DebateView({ pageId, path, title, threadId }: Prop
       <h1 className="border-b border-gray-200 pb-3 text-3xl font-bold tracking-tight text-gray-900 break-words">
         {title} <span className="text-xl font-normal text-gray-600">토론</span>
       </h1>
+      {error && DEBATE_ERRORS[error] && (
+        <p
+          role="alert"
+          className="my-3 border-l-4 border-red-400 bg-red-50 px-3 py-2 text-gray-800"
+        >
+          {DEBATE_ERRORS[error]}
+        </p>
+      )}
       {threadId === undefined ? (
         <ThreadList pageId={pageId} path={path} loggedIn={!!userId} />
       ) : (

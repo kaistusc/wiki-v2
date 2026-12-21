@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  DEBATE_ERRORS,
   canComment,
   cleanText,
   debateHref,
@@ -63,4 +64,16 @@ void test('normalizeWikiPath', () => {
   assert.equal(normalizeWikiPath('/home'), 'home');
   assert.equal(normalizeWikiPath('100%'), '100%');
   assert.equal(normalizeWikiPath('  '), null);
+});
+
+void test('debateHref carries an error code for the notice', () => {
+  assert.equal(
+    debateHref('home', 7, undefined, 'move'),
+    '/docs/home?mode=debate&thread=7&error=move'
+  );
+  assert.equal(
+    debateHref('home', undefined, undefined, 'login'),
+    '/docs/home?mode=debate&error=login'
+  );
+  for (const code of ['input', 'login', 'move', 'move-denied']) assert.ok(DEBATE_ERRORS[code]);
 });

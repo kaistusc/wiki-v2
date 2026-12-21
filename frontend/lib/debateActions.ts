@@ -23,12 +23,20 @@ import { currentUserId, pageAccess } from './pageAccess';
 const invalid = () => new Error('입력이 올바르지 않습니다.');
 const STATUSES: DebateStatus[] = ['open', 'paused', 'closed'];
 
-async function requireUser() {
+type Page = { path: string };
+
+/** Expected mistakes (empty input, expired session, bad target) show a notice, not a crash page. */
+function fail(page: Page, threadId: number | undefined, code: string): never {
+  redirect(debateHref(page.path, threadId, undefined, code));
+}
+
+async function requireUser(page: Page, threadId?: number) {
   const id = await currentUserId();
-  if (!id) throw new Error('로그인이 필요합니다.');
+  if (!id) fail(page, threadId, 'login');
   return Number(id);
 }
 
+// Malformed ids only come from tampered requests, so they still throw.
 function positiveInt(value: FormDataEntryValue | null) {
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) throw invalid();
@@ -44,28 +52,33 @@ async function threadContext(form: FormData) {
   return { threadId, page };
 }
 
+async function canModerate(path: string) {
+  return (await pageAccess(path)).canMove;
+}
+
 async function moderatorContext(form: FormData) {
-  const user = await requireUser();
   const context = await threadContext(form);
-  if (!(await pageAccess(context.page.path)).canMove) throw new Error('권한이 없습니다.');
+  const user = await requireUser(context.page, context.threadId);
+  if (!(await canModerate(context.page.path))) throw new Error('권한이 없습니다.');
   return { ...context, user };
 }
 
 export async function startThread(form: FormData) {
-  const user = await requireUser();
   const page = await livePage(positiveInt(form.get('pageId')));
+  if (!page) throw invalid();
+  const user = await requireUser(page);
   const topic = cleanText(form.get('topic'), TOPIC_MAX);
   const content = cleanText(form.get('content'), CONTENT_MAX);
-  if (!page || !topic || !content) throw invalid();
+  if (!topic || !content) fail(page, undefined, 'input');
   const threadId = await createThread(page.id, user, topic, content);
   redirect(debateHref(page.path, threadId));
 }
 
 export async function postComment(form: FormData) {
-  const user = await requireUser();
   const { threadId, page } = await threadContext(form);
+  const user = await requireUser(page, threadId);
   const content = cleanText(form.get('content'), CONTENT_MAX);
-  if (!content) throw invalid();
+  if (!content) fail(page, threadId, 'input');
   // null means the thread was paused or closed meanwhile; the thread page then says so.
   const seq = await addComment(threadId, user, content);
   redirect(debateHref(page.path, threadId, seq ?? undefined));
@@ -82,7 +95,7 @@ export async function setStatus(form: FormData) {
 export async function renameThread(form: FormData) {
   const { threadId, page, user } = await moderatorContext(form);
   const topic = cleanText(form.get('topic'), TOPIC_MAX);
-  if (!topic) throw invalid();
+  if (!topic) fail(page, threadId, 'input');
   await moderate(threadId, user, { type: 'rename', topic });
   redirect(debateHref(page.path, threadId));
 }
@@ -91,7 +104,9 @@ export async function moveThread(form: FormData) {
   const { threadId, page, user } = await moderatorContext(form);
   const targetPath = normalizeWikiPath(form.get('targetPath'));
   const target = targetPath ? await livePageByPath(targetPath) : null;
-  if (!target || target.id === page.id) throw invalid();
+  if (!target || target.id === page.id) fail(page, threadId, 'move');
+  // Management needs rights on both documents, not only the source.
+  if (!(await canModerate(target.path))) fail(page, threadId, 'move-denied');
   await moderate(threadId, user, { type: 'move', toPageId: target.id, toTitle: target.title });
   redirect(debateHref(target.path, threadId));
 }
