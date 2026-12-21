@@ -8,6 +8,7 @@ import { readDesign, renderDesign } from '@/lib/visualTemplate';
 import { injectTemplates } from '@/lib/templateRenderer';
 import WikiError from '@/components/Wikierror';
 import SourceView from '@/components/SourceView';
+import DebateView from '@/components/DebateView';
 
 import ClientEditor from './ClientEditor';
 import NewPageEditor from './NewPageEditor';
@@ -17,10 +18,10 @@ export default async function DocsPage({
   searchParams,
 }: {
   params: Promise<{ slug?: string[] }>;
-  searchParams: Promise<{ mode?: string }>;
+  searchParams: Promise<{ mode?: string; thread?: string; error?: string }>;
 }) {
   const { slug } = await params;
-  const { mode } = await searchParams;
+  const { mode, thread, error } = await searchParams;
 
   const safeSlug = slug ?? ['home'];
   const title = titleFromSlug(safeSlug[safeSlug.length - 1]);
@@ -75,6 +76,18 @@ export default async function DocsPage({
 
   if (mode === 'source') {
     return <SourceView title={page.title || title} content={page.content} />;
+  }
+
+  if (mode === 'debate') {
+    return (
+      <DebateView
+        pageId={page.id}
+        path={path}
+        title={page.title || title}
+        threadId={thread}
+        error={error}
+      />
+    );
   }
 
   const allPages = await fetchAllPages();
