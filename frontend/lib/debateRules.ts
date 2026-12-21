@@ -57,7 +57,9 @@ export function splitRefs(text: string, maxSeq: number): (string | number)[] {
 
 /** Accepts a wiki path, optionally pasted as `/docs/...` or URL-encoded. */
 export function normalizeWikiPath(value: unknown): string | null {
-  const raw = cleanText(value, 1000)?.replace(/^\/+/, '').replace(/^docs\//, '');
+  const raw = cleanText(value, 1000)
+    ?.replace(/^\/+/, '')
+    .replace(/^docs\//, '');
   if (!raw) return null;
   try {
     return decodeURIComponent(raw);

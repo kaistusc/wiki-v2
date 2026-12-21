@@ -54,3 +54,10 @@ void test('hide, rename, move write system rows', async () => {
     ['#1 ', '주제를', '토론을']
   );
 });
+
+void test('getThread blanks hidden content unless includeHidden', async () => {
+  const id = await createThread(-71, 1, '숨김', '민감한 내용');
+  await moderate(id, 1, { type: 'hide', seq: 1 });
+  assert.equal((await getThread(-71, id))!.comments[0].content, '');
+  assert.equal((await getThread(-71, id, true))!.comments[0].content, '민감한 내용');
+});

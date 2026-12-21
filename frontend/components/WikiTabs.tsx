@@ -19,7 +19,10 @@ export default function WikiTabs() {
     ...(isDocument ? [{ mode: 'source', label: '원문 보기' }] : []),
     { mode: 'history', label: '역사 보기' },
   ];
-  const current = tabs.find((tab) => tab.mode === searchParams.get('mode')) ?? tabs[0];
+  const debating = isDocument && searchParams.get('mode') === 'debate';
+  const current = debating
+    ? undefined
+    : (tabs.find((tab) => tab.mode === searchParams.get('mode')) ?? tabs[0]);
 
   const activeClass =
     'px-1 sm:px-2 flex items-center bg-white border border-[#A7D7F9] border-b-white border-t-white text-sm font-bold text-gray-900 cursor-default';
@@ -29,7 +32,7 @@ export default function WikiTabs() {
 
   return (
     <div className="flex h-8 z-10 w-full whitespace-nowrap overflow-x-auto">
-      <Link href={pathname} className={activeClass}>
+      <Link href={pathname} className={debating ? inactiveClass : activeClass}>
         {Array.isArray(slug) && /^(?:틀:|%ED%8B%80(?:%3A|:))/i.test(slug.at(-1) ?? '')
           ? '틀'
           : Array.isArray(slug) && /^(?:분류:|%EB%B6%84%EB%A5%98(?:%3A|:))/i.test(slug.at(-1) ?? '')
@@ -37,9 +40,15 @@ export default function WikiTabs() {
             : '문서'}
       </Link>
 
-      <Link href="#" className={inactiveClass}>
-        토론
-      </Link>
+      {isDocument && (
+        <Link
+          href={`${pathname}?mode=debate`}
+          aria-current={debating ? 'page' : undefined}
+          className={debating ? activeClass : inactiveClass}
+        >
+          토론
+        </Link>
+      )}
 
       <div className="flex-1"></div>
 

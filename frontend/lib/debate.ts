@@ -115,9 +115,11 @@ export async function listThreads(pageId: number): Promise<DebateThread[]> {
   return rows.map(toThread);
 }
 
+/** Hidden comment bodies stay in the DB unless `includeHidden` (moderators). */
 export async function getThread(
   pageId: number,
-  threadId: number
+  threadId: number,
+  includeHidden = false
 ): Promise<{ thread: DebateThread; comments: DebateComment[] } | null> {
   await ensureTables();
   const { rows } = await pool.query(`${threadSql} WHERE t.id = $1 AND t.page_id = $2`, [
@@ -126,10 +128,12 @@ export async function getThread(
   ]);
   if (!rows[0]) return null;
   const comments = await pool.query(
-    `SELECT c.*, u.name AS author_name FROM wiki_debate_comment c
+    `SELECT c.id, c.seq, c.kind, c.hidden, c.created_at, u.name AS author_name,
+      CASE WHEN c.hidden AND NOT $2 THEN '' ELSE c.content END AS content
+    FROM wiki_debate_comment c
     LEFT JOIN users u ON u.id = c.author_id
     WHERE c.thread_id = $1 ORDER BY c.created_at, c.id`,
-    [threadId]
+    [threadId, includeHidden]
   );
   return {
     thread: toThread(rows[0]),
