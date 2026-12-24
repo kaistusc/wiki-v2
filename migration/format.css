@@ -1,0 +1,44 @@
+
+/* Scoped presentation of imported MediaWiki tables. */
+.wiki-prose .kai-import {
+  display: flow-root;
+  overflow-wrap: anywhere;
+}
+.wiki-prose .kai-import :is(h1,h2,h3,h4) { clear: none; scroll-margin-top: 1rem; }
+.wiki-prose .kai-import .navbox {
+  clear: both;
+  margin-bottom: 1.25rem;
+  font-size: .9rem;
+}
+.wiki-prose .kai-import .navbox table { margin: 0; width: 100%; }
+.wiki-prose .kai-import .navbox :is(th,td) { padding: .35rem .6rem; border-color: #c5d3df; }
+.wiki-prose .kai-import .navbox .navbox-title { background: #dcebf8; font-size: 1rem; }
+.wiki-prose .kai-import .navbox .navbox-group { width: 6.5rem; background: #edf5fb; }
+.wiki-prose .kai-import .navbox :is(ul,li,p) { display: inline; padding: 0; margin: 0; }
+.wiki-prose .kai-import .navbox li+li::before { content: ' · '; color: #72777d; }
+.wiki-prose .kai-import .infobox {
+  width: min(100%, 21rem);
+  font-size: .9rem;
+  margin: 0 0 1rem 1rem;
+  float: right;
+  clear: right;
+}
+.wiki-prose .kai-import .infobox th { background: #edf5fb; }
+.wiki-prose .kai-import .infobox th:first-child:not([colspan]) { width: 31%; }
+.wiki-prose .kai-import .iezoomfix {
+  clear: both;
+  margin: 1.25rem 0;
+  border: 1px solid #b6c8da;
+  padding: .8rem 1rem;
+  overflow-x: auto;
+}
+.wiki-prose .kai-import .iezoomfix :is(h1,h2,h3) { margin-top: .25rem; }
+.wiki-prose .kai-import .references { font-size: .9em; }
+.wiki-prose .kai-import img { height: auto; max-width: 100%; }
+.wiki-prose .kai-import .wikitable { max-width: 100%; }
+.wiki-prose .kai-import .mw-halign-center img { margin-inline: auto; }
+@media (max-width: 850px) {
+  .wiki-prose .kai-import .infobox { float: none; margin: 1rem auto; width: 100%; }
+  .wiki-prose .kai-import .navbox .navbox-group { width: 4.5rem; }
+  .wiki-prose .kai-import .wikitable { display: block; overflow-x: auto; }
+}

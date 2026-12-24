@@ -1,0 +1,75 @@
+services:
+  memberdb:
+    image: postgres:15
+    restart: unless-stopped
+    labels: ["traefik.enable=false"]
+    networks: [members]
+    environment:
+      POSTGRES_PASSWORD: ${MEMBER_PASS:?}
+      POSTGRES_DB: participation
+    volumes: ["memberdata:/var/lib/postgresql/data"]
+    ports: ["127.0.0.1:55440:5432"]
+    mem_limit: 1300m
+    cpus: 1.5
+  memberwiki:
+    image: ghcr.io/requarks/wiki:2
+    restart: unless-stopped
+    labels: ["traefik.enable=false"]
+    networks: [members]
+    depends_on: [memberdb]
+    environment:
+      DB_HOST: memberdb
+      DB_TYPE: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASS: ${MEMBER_PASS:?}
+      DB_NAME: participation
+    cpus: 1.5
+    mem_limit: 1500m
+  reader:
+    image: node:22-bookworm-slim
+    user: ${UID_DEV}
+    restart: unless-stopped
+    labels: ["traefik.enable=false"]
+    working_dir: /app
+    read_only: true
+    mem_limit: 1800m
+    cpus: 2
+    networks: [members, reading]
+    volumes: ["./members:/app:ro","./uploads/mw:/mw:ro"]
+    command: ["node","node_modules/next/dist/bin/next","start","-H","0.0.0.0"]
+    environment:
+      DB_HOST: memberdb
+      DB_PORT: 5432
+      DB_USER: participant_app
+      DB_PASSWORD: ${APP_PASS:?}
+      DB_NAME: participation
+      WIKI_API: http://memberwiki:3000/graphql
+      WIKI_URL: http://memberwiki:3000
+      WIKI_MEDIAWIKI_COMPAT: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+  gate:
+    image: node:22-bookworm-slim
+    user: ${UID_DEV}
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 256m
+    volumes: ["./gate.mjs:/gate.mjs:ro","./test-password:/password:ro"]
+    command: ["node","/gate.mjs"]
+    networks: [reading, proxy]
+    labels:
+      traefik.enable: "${DEV_ROUTE:-false}"
+      traefik.docker.network: proxy_default
+      traefik.http.routers.kai-reader.rule: "Host(`student.kaist.ac.kr`) && (Path(`/dev`) || PathPrefix(`/dev/`))"
+      traefik.http.routers.kai-reader.priority: "40"
+      traefik.http.routers.kai-reader.tls: "true"
+      traefik.http.services.kai-reader.loadbalancer.server.port: "8080"
+networks:
+  reading:
+    internal: true
+  proxy:
+    external: true
+    name: proxy_default
+  members: {}
+volumes:
+  memberdata:
