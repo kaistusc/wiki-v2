@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 
 import { pool } from '../lib/db';
-import { addComment, createThread, getThread, moderate } from '../lib/debate';
+import { addComment, createThread, getThread, moderate, userThreads } from '../lib/debate';
 
 after(async () => {
   await pool.query('DELETE FROM wiki_debate_thread WHERE page_id IN (-71, -72)');
@@ -60,4 +60,18 @@ void test('getThread blanks hidden content unless includeHidden', async () => {
   await moderate(id, 1, { type: 'hide', seq: 1 });
   assert.equal((await getThread(-71, id))!.comments[0].content, '');
   assert.equal((await getThread(-71, id, true))!.comments[0].content, '민감한 내용');
+});
+
+void test('profile threads include only visible participation on readable pages', async () => {
+  const id = await createThread(-71, 991, '공개 토론', '첫 댓글');
+  await addComment(id, 991, '숨길 댓글');
+  await moderate(id, 991, { type: 'hide', seq: 2 });
+  assert.equal((await getThread(-71, id))?.comments[0].authorId, 991);
+  assert.equal((await userThreads(991, [-72], 0)).length, 0);
+  const [row] = await userThreads(991, [-71], 0);
+  assert.equal(row.id, id);
+  assert.equal(row.comments, 1);
+  assert.equal(row.seq, 1);
+  await moderate(id, 991, { type: 'hide', seq: 1 });
+  assert.deepEqual(await userThreads(991, [-71], 0), []);
 });

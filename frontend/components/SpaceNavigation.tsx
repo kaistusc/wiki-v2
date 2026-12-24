@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { basePath } from '@/lib/siteMode';
+import { useEffect, useState } from 'react';
 import { useParams, usePathname } from 'next/navigation';
 
 import { buildTree, type NavNode } from '@/lib/buildTree';
@@ -65,18 +66,38 @@ function Node({ node, root, path }: { node: NavNode; root: string; path: string 
 export default function SpaceNavigation({
   pages,
   featured,
+  roots,
 }: {
+  roots: string[];
   pages: PageInfo[];
   featured: string[];
 }) {
   const pathname = usePathname();
   const params = useParams();
   const path = pathname.startsWith('/docs/') ? decodeSlug(params.slug).join('/') : '';
-  const space = pages
+  const prefix = path.split('/')[0];
+  const needed = roots.includes(prefix) ? prefix : '';
+  const [loaded, setLoaded] = useState<{ root: string; pages: PageInfo[] }>();
+  useEffect(() => {
+    if (!needed) return;
+    const controller = new AbortController();
+    fetch(basePath + '/api/wiki/branch?root=' + encodeURIComponent(needed), {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data))
+          setLoaded({ root: needed, pages: data });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [needed]);
+  const branchPages = loaded?.root === needed ? loaded.pages : pages;
+  const space = branchPages
     .filter((p) => branch(path, p.path) && organization(p.tags).space)
     .sort((a, b) => b.path.length - a.path.length)[0];
   const root = space?.path || path.split('/')[0];
-  const members = pages.filter((p) => branch(p.path, root));
+  const members = branchPages.filter((p) => branch(p.path, root));
   let tree: NavNode | undefined = buildTree(members);
   for (const segment of root.split('/')) tree = tree?.children.find((n) => n.name === segment);
   const index = categoryIndex(pages);

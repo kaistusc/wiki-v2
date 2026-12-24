@@ -1,0 +1,8 @@
+[Unit]
+Description=Publish a verified wiki dev commit
+[Service]
+Type=oneshot
+WorkingDirectory=%h/kai-dev/delivery
+ExecStart=/usr/bin/python3 poll.py
+TimeoutStartSec=14min
+UMask=0077

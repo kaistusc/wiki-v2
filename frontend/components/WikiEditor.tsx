@@ -1,4 +1,5 @@
 'use client';
+import { basePath } from '@/lib/siteMode';
 
 import { useCallback, useState, useRef, useEffect, useEffectEvent } from 'react';
 import Editor from '@toast-ui/editor';
@@ -64,7 +65,7 @@ const handleImageUpload = async (
   const fd = new FormData();
   fd.append('file', file);
 
-  const res = await fetch('/api/upload', {
+  const res = await fetch(basePath + '/api/upload', {
     method: 'POST',
     body: fd,
   });
@@ -164,7 +165,7 @@ export default function MarkdownEditor({
     fd.append('file', file);
 
     try {
-      const res = await fetch('/api/upload', {
+      const res = await fetch(basePath + '/api/upload', {
         method: 'POST',
         body: fd,
       });

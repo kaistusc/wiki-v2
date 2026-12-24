@@ -11,13 +11,14 @@ export default function WikiTabs() {
   const searchParams = useSearchParams();
 
   const { slug } = useParams();
+  const isHome = pathname === '/';
   const isDocument = pathname.startsWith('/docs/') && Array.isArray(slug) && slug.at(-1) !== '_new';
   const permissions = usePagePermissions();
   const tabs = [
     { mode: '', label: '읽기' },
-    ...(permissions?.canEdit ? [{ mode: 'edit', label: '편집' }] : []),
+    ...(!isHome && permissions?.canEdit ? [{ mode: 'edit', label: '편집' }] : []),
     ...(isDocument ? [{ mode: 'source', label: '원문 보기' }] : []),
-    { mode: 'history', label: '역사 보기' },
+    ...(isHome ? [] : [{ mode: 'history', label: '역사 보기' }]),
   ];
   const debating = isDocument && searchParams.get('mode') === 'debate';
   const current = debating
@@ -30,14 +31,32 @@ export default function WikiTabs() {
   const inactiveClass =
     'px-1 sm:px-2 flex items-center bg-gradient-to-b from-[#fbfbfb] to-[#f0f0f0] border border-[#A7D7F9] border-t-white text-sm text-[#0745AD] hover:bg-white transition-colors';
 
+  if (pathname.startsWith('/users/')) {
+    return (
+      <nav className="flex h-8 z-10 w-full" aria-label="사용자 메뉴">
+        <Link href={pathname} className={activeClass}>
+          사용자
+        </Link>
+        <a href="#debates" className={inactiveClass}>
+          토론
+        </a>
+        <a href="#contributions" className={inactiveClass}>
+          기여
+        </a>
+      </nav>
+    );
+  }
   return (
     <div className="flex h-8 z-10 w-full whitespace-nowrap overflow-x-auto">
       <Link href={pathname} className={debating ? inactiveClass : activeClass}>
-        {Array.isArray(slug) && /^(?:틀:|%ED%8B%80(?:%3A|:))/i.test(slug.at(-1) ?? '')
-          ? '틀'
-          : Array.isArray(slug) && /^(?:분류:|%EB%B6%84%EB%A5%98(?:%3A|:))/i.test(slug.at(-1) ?? '')
-            ? '분류'
-            : '문서'}
+        {isHome
+          ? '대문'
+          : Array.isArray(slug) && /^(?:틀:|%ED%8B%80(?:%3A|:))/i.test(slug.at(-1) ?? '')
+            ? '틀'
+            : Array.isArray(slug) &&
+                /^(?:분류:|%EB%B6%84%EB%A5%98(?:%3A|:))/i.test(slug.at(-1) ?? '')
+              ? '분류'
+              : '문서'}
       </Link>
 
       {isDocument && (

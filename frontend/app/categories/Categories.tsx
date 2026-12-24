@@ -44,8 +44,10 @@ export default function Categories({
   const link = 'text-[#0745ad] hover:underline';
   if (spaces)
     return (
-      <section className="mx-auto max-w-5xl space-y-5">
-        <h1 className="text-3xl font-bold text-slate-900">단체별 문서 공간</h1>
+      <section className="space-y-4">
+        <header className="wiki-page-title">
+          <h1>단체별 문서 공간</h1>
+        </header>
         <p>단체 대표 문서를 열면 왼쪽에서 해당 단체의 하위 문서를 탐색할 수 있습니다.</p>
         <input
           type="search"
@@ -84,12 +86,12 @@ export default function Categories({
   if (selected && validCategory(selected))
     return (
       <section className="space-y-5">
+        <header className="wiki-page-title">
+          <h1>분류:{selected}</h1>
+        </header>
         <Link className={link} href="/categories">
           ← 전체 분류 모아보기
         </Link>
-        <header className="wiki-category-title">
-          <h1>분류:{selected}</h1>
-        </header>
         <Subcategories parent={selected} pages={pages} />
         <CategoryMembers name={selected} pages={pages} />
         <Link className={link} href={create(selected)}>
@@ -100,7 +102,7 @@ export default function Categories({
   const draft = categoryName(newName);
   return (
     <div className="wiki-category-directory">
-      <header className="wiki-category-title">
+      <header className="wiki-page-title">
         <h1>전체 분류 모아보기</h1>
         <button
           className="wiki-section-action"

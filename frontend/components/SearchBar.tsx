@@ -3,17 +3,16 @@
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { mergeDocumentResults } from '@/lib/documentLink';
-import type { PageInfo } from '@/lib/organization';
 import Link from '@/components/WikiLink';
-import { searchWikiPages, SearchResultItem } from '@/lib/wiki';
+import { searchSuggestions, type SearchResultItem } from '@/lib/wiki';
 
-export default function SearchBar({ pages }: { pages: PageInfo[] }) {
+export default function SearchBar() {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [isFocused, setIsFocused] = useState(false);
 
+  const [loading, setLoading] = useState(false);
   const request = useRef(0);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -29,21 +28,29 @@ export default function SearchBar({ pages }: { pages: PageInfo[] }) {
     };
   }, []);
 
-  const handleSearch = async (text: string) => {
+  useEffect(() => {
+    const text = query.trim();
+    if (!text) return;
+    const id = request.current;
+    async function loadSuggestions() {
+      const matches = await searchSuggestions(text).catch(() => []);
+      if (request.current === id) {
+        setResults(matches);
+        setLoading(false);
+      }
+    }
+    const timer = setTimeout(() => void loadSuggestions(), 160);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  function handleSearch(text: string) {
+    if (text === query) return;
+    request.current++;
+    setLoading(!!text.trim());
     setQuery(text);
     setIsFocused(true);
-
-    const id = ++request.current;
-    const trimmed = text.trim();
-    if (trimmed.length > 0) {
-      setResults(mergeDocumentResults(pages, trimmed, []).slice(0, 50));
-      const res = await searchWikiPages(trimmed).catch(() => []);
-      if (id === request.current)
-        setResults(mergeDocumentResults(pages, trimmed, res).slice(0, 50));
-    } else {
-      setResults([]);
-    }
-  };
+    setResults([]);
+  }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && query.trim()) {
@@ -92,7 +99,7 @@ export default function SearchBar({ pages }: { pages: PageInfo[] }) {
 
       {isFocused && results.length === 0 && query.trim().length > 0 && (
         <div className="absolute top-full left-0 w-56 md:w-72 bg-white border border-[#A3A9B1] shadow-lg z-50 mt-1 p-3 text-sm text-gray-500">
-          검색 결과가 없습니다.
+          {loading ? '검색 중…' : '검색 결과가 없습니다.'}
         </div>
       )}
     </div>

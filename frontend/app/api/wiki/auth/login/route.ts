@@ -1,3 +1,4 @@
+import { devMode } from '@/lib/siteMode';
 import { NextResponse } from 'next/server';
 
 import { fetchWikiUserProfile } from '@/lib/wikiProfile';
@@ -29,8 +30,44 @@ type WikiLoginResponse = {
 
 export async function POST(req: Request) {
   try {
-    const { username, password } = await req.json();
-
+    const body = await req.json();
+    let { username, password } = body;
+    if (devMode) {
+      const handle = String(body.username || '')
+        .toLowerCase()
+        .trim();
+      username = handle + '@participant.invalid';
+      if (
+        !/^[a-z0-9_]{3,24}$/.test(handle) ||
+        typeof password !== 'string' ||
+        password.length < 10 ||
+        Buffer.byteLength(password) > 72 ||
+        password.includes('\0')
+      )
+        return NextResponse.json(
+          {
+            message:
+              '아이디는 영문 소문자·숫자·밑줄 3~24자, 비밀번호는 10자 이상 72바이트 이하입니다.',
+          },
+          { status: 400 }
+        );
+      const { pool } = await import('@/lib/db');
+      if (body.register === true) {
+        try {
+          await pool.query('SELECT register_participant($1,$2)', [handle, password]);
+        } catch (e) {
+          return NextResponse.json(
+            {
+              message:
+                (e as { code?: string }).code === '23505'
+                  ? '이미 사용 중인 아이디입니다.'
+                  : '계정을 만들 수 없습니다.',
+            },
+            { status: 409 }
+          );
+        }
+      }
+    }
     if (!username || !password) {
       return NextResponse.json({ message: '아이디와 비밀번호를 입력해주세요.' }, { status: 400 });
     }
@@ -78,11 +115,8 @@ export async function POST(req: Request) {
 
     const json = (await wikiRes.json()) as WikiLoginResponse;
 
-    console.log('[wiki login] status:', wikiRes.status);
-    console.log('[wiki login] response:', JSON.stringify(json, null, 2));
-
     if (json.errors?.length) {
-      console.error('[wiki login] GraphQL errors:', json.errors);
+      console.error('[wiki login] GraphQL request failed', wikiRes.status);
 
       return NextResponse.json(
         {
@@ -152,12 +186,12 @@ export async function POST(req: Request) {
     }
 
     return res;
-  } catch (error) {
-    console.error('[wiki login] failed:', error);
+  } catch {
+    console.error('[wiki login] failed');
 
     return NextResponse.json(
       {
-        message: error instanceof Error ? error.message : '로그인 처리 중 오류가 발생했습니다.',
+        message: '로그인 처리 중 오류가 발생했습니다.',
       },
       { status: 500 }
     );

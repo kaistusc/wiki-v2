@@ -1,8 +1,10 @@
 'use client';
+import { basePath } from '@/lib/siteMode';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+import Link from '@/components/WikiLink';
 import PdfImport from '@/app/upload/PdfImport';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
 import PermissionCheckingView from '@/components/PermissionCheckingView';
@@ -24,11 +26,13 @@ type PermissionResponse = {
 export default function ClientPage({
   allPages,
   prefillTitle,
+  form,
   templateMode = false,
   importPdf = false,
 }: {
   allPages: { id: number; title: string; path: string }[];
   prefillTitle?: string;
+  form?: string;
   templateMode?: boolean;
   importPdf?: boolean;
 }) {
@@ -39,9 +43,17 @@ export default function ClientPage({
 
   const [permissionMessage, setPermissionMessage] = useState('새 문서를 만들 권한이 없습니다.');
 
-  const markdown = prefillTitle
-    ? '# ' + prefillTitle + '\n' + (prefillTitle.startsWith('분류:') ? '' : '본문을 작성해주세요!')
-    : '# 새 문서 만들기\n본문을 작성해주세요!';
+  const markdown =
+    form === 'minutes'
+      ? '# 회의명\n\n## 회의 개요\n\n- 일시: \n- 장소: \n- 의장: \n- 서기: \n\n## 참석자\n\n## 보고 안건\n\n## 심의 안건\n\n### 제1호 안건\n\n- 제안 설명: \n- 의결 결과: \n\n## 폐회'
+      : form === 'notice'
+        ? '# 공고 제목\n\n## 공고 내용\n\n## 대상 및 기간\n\n## 문의처\n\n공고일: \n\n공고 기관: '
+        : prefillTitle
+          ? '# ' +
+            prefillTitle +
+            '\n' +
+            (prefillTitle.startsWith('분류:') ? '' : '본문을 작성해주세요!')
+          : '# 새 문서 만들기\n본문을 작성해주세요!';
 
   useEffect(() => {
     let ignore = false;
@@ -55,7 +67,7 @@ export default function ClientPage({
           mode: 'create',
         });
 
-        const res = await fetch(`/api/wiki/auth/page-permissions?${query.toString()}`, {
+        const res = await fetch(`${basePath}/api/wiki/auth/page-permissions?${query.toString()}`, {
           method: 'GET',
           cache: 'no-store',
         });
@@ -98,7 +110,7 @@ export default function ClientPage({
     };
   }, []);
 
-  const { handleSave, saveDraft, dialog, settings } = useDocumentSave(
+  const { draftControl, handleSave, saveDraft, dialog, settings } = useDocumentSave(
     allPages,
     parent,
     undefined,
@@ -121,34 +133,59 @@ export default function ClientPage({
     );
   }
 
-  if (templateMode || prefillTitle?.startsWith('틀:'))
-    return (
-      <>
-        {dialog}
-        {settings}
-        <TemplateForm pages={allPages} initialTitle={prefillTitle ?? ''} onSave={handleSave} />
-      </>
-    );
-  if (importPdf)
-    return (
-      <>
-        {dialog}
-        {settings}
-        <PdfImport parent={parent} allPages={allPages} onSave={saveDraft} />
-      </>
-    );
-
+  const template = templateMode || prefillTitle?.startsWith('틀:');
   return (
     <>
+      <header className="wiki-page-title">
+        <h1>
+          {template
+            ? '새 틀 만들기'
+            : importPdf
+              ? '파일 올리기'
+              : prefillTitle?.startsWith('분류:')
+                ? '새 분류 만들기'
+                : '새 문서 만들기'}
+        </h1>
+        {template && (
+          <Link className="wiki-section-action" href="/templates">
+            틀 모아보기
+          </Link>
+        )}
+      </header>
       {dialog}
       {settings}
-      <WikiEditorWrapper
-        contextPath={parent}
-        storedContent={markdown}
-        allPages={allPages}
-        onSave={handleSave}
-        isNewPage={true}
-      />
+      {template ? (
+        <TemplateForm pages={allPages} initialTitle={prefillTitle ?? ''} onSave={handleSave} />
+      ) : importPdf ? (
+        <PdfImport
+          draftControl={draftControl}
+          parent={parent}
+          allPages={allPages}
+          onSave={saveDraft}
+        />
+      ) : (
+        <>
+          {!prefillTitle && !form && (
+            <p className="mb-3">
+              양식으로 시작{' '}
+              <a className="wiki-section-action" href="/write?form=minutes">
+                회의록
+              </a>{' '}
+              <a className="wiki-section-action" href="/write?form=notice">
+                공고
+              </a>
+            </p>
+          )}
+          <WikiEditorWrapper
+            draftControl={draftControl}
+            contextPath={parent}
+            storedContent={markdown}
+            allPages={allPages}
+            onSave={handleSave}
+            isNewPage={true}
+          />
+        </>
+      )}
     </>
   );
 }

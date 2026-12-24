@@ -1,7 +1,10 @@
 'use client';
+import { basePath } from '@/lib/siteMode';
 
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 
+import UserLink from '@/components/UserLink';
+import type { ChangedPage } from '@/lib/editConflict';
 import OrganizationFields from '@/components/OrganizationFields';
 import {
   parentPath,
@@ -15,6 +18,9 @@ import { parseMarkdown } from '@/lib/parseMarkdown';
 import { templateTitle } from '@/lib/templateSyntax';
 import { saveDocument, type WikiRevisionMetaInput } from '@/lib/wiki';
 
+import { ContentDiff } from './VersionDiffView';
+import type { DraftControl } from './useLocalDraft';
+
 export type Draft = {
   revision?: Pick<WikiRevisionMetaInput, 'editMessage' | 'isMinor'>;
   title: string;
@@ -27,9 +33,34 @@ export function useDocumentSave(
   parent = '',
   source?: DocumentSummary & { canDelete: boolean },
   initialTitle?: string,
-  onParent?: (path: string) => void
+  onParent?: (path: string) => void,
+  wikitext = false
 ) {
+  const [review, setReview] = useState<{
+    latest: ChangedPage;
+    draft: Draft & { body: string };
+    overwriteId?: number;
+    base?: string;
+    target?: string;
+  }>();
+  const [showDiff, setShowDiff] = useState(false);
   const [selection, setSelection] = useState<Organization>();
+  const [baseVersion, setBaseVersion] = useState(source?.updatedAt);
+  const clearDraft = useRef<() => void>(() => {});
+  const draftControl = useMemo<DraftControl>(
+    () => ({
+      version: baseVersion,
+      selection,
+      register(callback) {
+        clearDraft.current = callback;
+      },
+      apply(version, org) {
+        setBaseVersion(version);
+        setSelection(org);
+      },
+    }),
+    [baseVersion, selection]
+  );
   const original = organization(pages.find((p) => p.id === source?.id)?.tags);
   const settings = (
     <OrganizationFields
@@ -64,7 +95,7 @@ export function useDocumentSave(
             : current
         );
     }
-    fetch('/api/wiki/auth/page-permissions?' + query, {
+    fetch(basePath + '/api/wiki/auth/page-permissions?' + query, {
       cache: 'no-store',
       signal: controller.signal,
     })
@@ -75,7 +106,16 @@ export function useDocumentSave(
     return () => controller.abort();
   }, [page]);
 
-  async function save(draft: Draft, overwriteId?: number) {
+  useEffect(() => {
+    if (review && !modal.current?.open) modal.current?.showModal();
+  }, [review]);
+
+  async function save(
+    draft: Draft,
+    overwriteId?: number,
+    base = baseVersion,
+    target = page?.updatedAt
+  ) {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -91,13 +131,15 @@ export function useDocumentSave(
         return;
       }
       const body = typeof draft.body === 'function' ? await draft.body() : draft.body;
-      const parsed = extractCategories(body);
+      const parsed = wikitext ? { content: body, categories: [] } : extractCategories(body);
       const chosen = selection ?? original;
       const result = await saveDocument(draft.title, parent, parsed.content, {
         organization:
           selection || parsed.categories.length
             ? { ...chosen, categories: [...new Set([...chosen.categories, ...parsed.categories])] }
             : undefined,
+        baseVersion: base,
+        targetVersion: target,
         overwriteId,
         sourceId: source?.id,
         sourcePath: source?.path,
@@ -105,13 +147,27 @@ export function useDocumentSave(
         isMinor: draft.revision?.isMinor,
       });
       if ('error' in result) throw new Error(result.error);
+      if ('stale' in result) {
+        const latest = result.stale;
+        setShowDiff(false);
+        setReview({
+          latest,
+          draft: { ...draft, body },
+          overwriteId,
+          base: latest.id === source?.id ? latest.updatedAt : base,
+          target: latest.id === overwriteId ? latest.updatedAt : target,
+        });
+        return;
+      }
       if ('conflict' in result) {
+        setReview(undefined);
         setConflict({ ...draft, body, page: result.conflict });
         setName(draft.title);
         setSummary('');
         return;
       }
-      window.location.assign('/docs/' + result.path);
+      clearDraft.current();
+      window.location.assign(basePath + '/docs/' + result.path);
     } catch (e) {
       const message = e instanceof Error ? e.message : '저장하지 못했습니다.';
       if (modal.current?.open) setError(message);
@@ -136,15 +192,118 @@ export function useDocumentSave(
     <dialog
       ref={modal}
       aria-labelledby="conflict-heading"
-      className="m-auto w-[min(92vw,28rem)] rounded-xl p-6 shadow-xl backdrop:bg-black/40"
+      className={
+        'm-auto p-6 shadow-xl backdrop:bg-black/40 ' +
+        (review ? 'w-[min(94vw,72rem)]' : 'w-[min(92vw,28rem)] rounded-xl')
+      }
       onCancel={(e) => {
         if (busy) e.preventDefault();
       }}
       onClose={(event) => {
-        if (!event.currentTarget.open) setConflict(null);
+        if (!event.currentTarget.open) {
+          setConflict(null);
+          setReview(undefined);
+        }
       }}
     >
-      {conflict && page && (
+      {review && (
+        <>
+          <header className="wiki-page-title">
+            <h1 id="conflict-heading">편집 충돌</h1>
+          </header>
+          <p className="my-3">
+            ‘{review.latest.title}’ 문서가 변경되어 저장을 멈췄습니다. 최신 내용을 확인하고 필요한
+            부분을 내 초안에 합쳐 주세요.
+          </p>
+          <p className="mb-3 text-sm">
+            <a
+              className="text-[#0645ad] hover:underline"
+              href={'/docs/' + review.latest.path}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              최신 문서 새 탭에서 보기 ↗
+            </a>
+            {' · '}
+            <UserLink id={review.latest.authorId} name={review.latest.authorName} /> ·{' '}
+            {new Date(review.latest.updatedAt).toLocaleString('ko-KR')}
+            {' · '}분류 {review.latest.organization.categories.join(', ') || '없음'}
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <label>
+              현재 저장된 본문
+              <textarea
+                className="block w-full h-[38vh] border border-gray-400 bg-gray-50 p-2 text-sm"
+                readOnly
+                value={review.latest.content}
+              />
+            </label>
+            <label>
+              내 초안 · {review.draft.title}
+              <textarea
+                className="block w-full h-[38vh] border border-gray-400 p-2 text-sm"
+                disabled={busy}
+                value={review.draft.body}
+                onChange={(e) =>
+                  setReview({ ...review, draft: { ...review.draft, body: e.target.value } })
+                }
+              />
+            </label>
+          </div>
+          <button
+            className="wiki-section-action"
+            type="button"
+            aria-expanded={showDiff}
+            onClick={() => setShowDiff(!showDiff)}
+          >
+            {showDiff ? '차이 닫기' : '최신판과 차이 보기'}
+          </button>
+          {showDiff && (
+            <ContentDiff
+              before={review.latest.content}
+              after={review.draft.body}
+              left="최신판"
+              right="내 초안"
+            />
+          )}
+          <p className="mt-3 text-sm">
+            저장하면 최신 본문을 내 초안으로 교체합니다. 취소하면 이 창에서 수정한 내용은 사라지고
+            원래 편집기로 돌아갑니다.
+          </p>
+          {selection && <p>저장할 분류 · {selection.categories.join(', ') || '없음'}</p>}
+          {review.overwriteId && source && (
+            <p className="text-red-700">
+              덮어쓰면 원본 문서 ‘{source.title}’은 휴지통으로 이동합니다.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )}
+          <div className="mt-4 flex gap-4">
+            <button
+              type="button"
+              className="wiki-save"
+              disabled={busy}
+              onClick={() =>
+                void save(review.draft, review.overwriteId, review.base, review.target)
+              }
+            >
+              {busy ? '저장 중…' : '내 초안으로 덮어쓰기'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="text-[#0645ad]"
+              onClick={() => modal.current?.close()}
+            >
+              취소
+            </button>
+          </div>
+        </>
+      )}
+      {!review && conflict && page && (
         <>
           <h2 id="conflict-heading" className="text-lg font-bold">
             같은 이름이나 경로의 문서가 있습니다
@@ -245,5 +404,5 @@ export function useDocumentSave(
       )}
     </dialog>
   );
-  return { handleSave, saveDraft: save, dialog, settings };
+  return { draftControl, handleSave, saveDraft: save, dialog, settings };
 }

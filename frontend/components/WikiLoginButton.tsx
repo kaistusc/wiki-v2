@@ -1,16 +1,15 @@
 'use client';
+import { devMode, basePath } from '@/lib/siteMode';
 
 import { FormEvent, useEffect, useState } from 'react';
 
-import Link from '@/components/WikiLink';
+import UserLink from './UserLink';
 
 type LoginState = 'idle' | 'loading' | 'success' | 'error';
 
 type SessionUser = {
-  id?: string | null;
+  id: string;
   name: string;
-  email?: string | null;
-  href: string;
 };
 
 type SessionResponse = {
@@ -26,11 +25,8 @@ function getErrorMessage(error: unknown) {
   return '로그인 중 오류가 발생했습니다.';
 }
 
-export default function WikiLoginButton({
-  allPages,
-}: {
-  allPages: { id: number; title: string; path: string }[];
-}) {
+export default function WikiLoginButton() {
+  const [register, setRegister] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [loginState, setLoginState] = useState<LoginState>('idle');
   const [errorMessage, setErrorMessage] = useState('');
@@ -39,13 +35,11 @@ export default function WikiLoginButton({
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
 
-  const pageByTitle = new Map(allPages.map((p) => [p.title, { title: p.title, path: p.path }]));
-
   async function loadSession() {
     try {
       setIsCheckingSession(true);
 
-      const res = await fetch('/api/wiki/auth/session', {
+      const res = await fetch(basePath + '/api/wiki/auth/session', {
         method: 'GET',
         cache: 'no-store',
       });
@@ -77,15 +71,12 @@ export default function WikiLoginButton({
       setLoginState('loading');
       setErrorMessage('');
 
-      const res = await fetch('/api/wiki/auth/login', {
+      const res = await fetch(basePath + '/api/wiki/auth/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          username,
-          password,
-        }),
+        body: JSON.stringify({ register, username, password }),
       });
 
       const data = await res.json();
@@ -108,7 +99,7 @@ export default function WikiLoginButton({
   }
 
   async function handleLogout() {
-    await fetch('/api/wiki/auth/logout', {
+    await fetch(basePath + '/api/wiki/auth/logout', {
       method: 'POST',
     });
 
@@ -124,25 +115,24 @@ export default function WikiLoginButton({
     );
   }
 
-  const userPage = sessionUser ? pageByTitle.get(sessionUser.name) : null;
-  const hasUserPage = Boolean(userPage);
-
   return (
     <>
       <div className="flex items-center gap-2">
+        {devMode && (
+          <>
+            <span className="text-xs text-slate-600">테스트</span>
+            <a className="text-xs" href="/dev/trash">
+              휴지통
+            </a>
+            <form action={basePath + '/logout'} method="post">
+              <button className="text-xs text-slate-600">나가기</button>
+            </form>
+          </>
+        )}
         {sessionUser ? (
           <>
             <div className="flex items-center gap-1">
-              <Link
-                href={sessionUser.href}
-                className="text-sm underline"
-                title={sessionUser.email ?? sessionUser.name}
-                style={{
-                  color: hasUserPage ? '#0645ad' : '#ba0000',
-                }}
-              >
-                {sessionUser.name}
-              </Link>
+              <UserLink id={sessionUser.id} name={sessionUser.name} />
               <div className="text-sm text-black">님</div>
             </div>
             <button
@@ -159,6 +149,7 @@ export default function WikiLoginButton({
           <button
             type="button"
             onClick={() => {
+              setRegister(false);
               setIsOpen(true);
               setErrorMessage('');
               setLoginState('idle');
@@ -174,9 +165,13 @@ export default function WikiLoginButton({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-lg bg-white shadow-xl">
             <div className="border-b border-gray-200 px-5 py-4">
-              <h2 className="text-lg font-semibold text-gray-900">Wiki.js 로그인</h2>
+              <h2 className="text-lg font-semibold text-gray-900">
+                {!devMode ? 'Wiki.js 로그인' : register ? '테스트 계정 만들기' : '테스트 로그인'}
+              </h2>
               <p className="mt-1 text-sm text-gray-500">
-                Wiki.js 계정으로 로그인하면 부여된 권한에 따라 문서 작성과 편집이 가능합니다.
+                {!devMode
+                  ? 'Wiki.js 계정으로 로그인하세요.'
+                  : '운영 계정과 분리됩니다. 아이디는 영문 소문자·숫자·밑줄 3~24자, 비밀번호는 10자 이상으로 설정해 주세요.'}
               </p>
             </div>
 
@@ -191,7 +186,7 @@ export default function WikiLoginButton({
                   htmlFor="wiki-login-username"
                   className="mb-1 block text-sm font-medium text-gray-800"
                 >
-                  이메일 또는 사용자명
+                  {devMode ? '테스트 아이디' : '이메일 또는 사용자명'}
                 </label>
                 <input
                   id="wiki-login-username"
@@ -200,7 +195,7 @@ export default function WikiLoginButton({
                   onChange={(event) => setUsername(event.target.value)}
                   autoComplete="username"
                   className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                  placeholder="user@example.com"
+                  placeholder={devMode ? '예시) wiki_tester' : 'user@example.com'}
                 />
               </div>
 
@@ -216,7 +211,7 @@ export default function WikiLoginButton({
                   type="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
+                  autoComplete={register ? 'new-password' : 'current-password'}
                   className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   placeholder="비밀번호"
                 />
@@ -228,6 +223,19 @@ export default function WikiLoginButton({
                 </div>
               )}
 
+              {devMode && (
+                <button
+                  type="button"
+                  className="mb-4 text-blue-700 underline"
+                  onClick={() => {
+                    setRegister(!register);
+                    setErrorMessage('');
+                    setLoginState('idle');
+                  }}
+                >
+                  {register ? '이미 계정이 있어요' : '테스트 계정 만들기'}
+                </button>
+              )}
               <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
                 <button
                   type="button"
@@ -246,7 +254,7 @@ export default function WikiLoginButton({
                   disabled={loginState === 'loading'}
                   className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-blue-300"
                 >
-                  {loginState === 'loading' ? '로그인 중...' : '로그인'}
+                  {loginState === 'loading' ? '처리 중...' : register ? '가입 후 로그인' : '로그인'}
                 </button>
               </div>
             </form>

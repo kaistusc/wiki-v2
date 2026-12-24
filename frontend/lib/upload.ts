@@ -1,8 +1,9 @@
+import { basePath } from '@/lib/siteMode';
 export async function uploadFile(file: File): Promise<string> {
   const form = new FormData();
   form.append('file', file);
 
-  const res = await fetch('/api/upload', {
+  const res = await fetch(basePath + '/api/upload', {
     method: 'POST',
     body: form,
   });

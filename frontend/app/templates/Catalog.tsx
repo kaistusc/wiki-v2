@@ -21,11 +21,11 @@ export default function Catalog({ pages }: { pages: TemplatePage[] }) {
     }
   }
   return (
-    <section className="space-y-5 text-[#202122]">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#a2a9b1] pb-3">
-        <h1 className="text-3xl font-semibold">틀 모아보기</h1>
+    <section className="space-y-4">
+      <header className="wiki-page-title">
+        <h1>틀 모아보기</h1>
         <Link
-          className="rounded-sm bg-[#36c] px-4 py-2 font-bold text-white"
+          className="wiki-section-action"
           href={'/templates/new?title=' + encodeURIComponent(title)}
         >
           새 틀 만들기
