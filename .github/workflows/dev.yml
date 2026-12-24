@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   verify:
+    if: vars.KAI_ACTIONS_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

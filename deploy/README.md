@@ -1,8 +1,8 @@
 # 카이위키 테스트 자동 배포
 
-기능 브랜치에서 `dev` 대상으로 PR을 만든다. GitHub Actions의 `verify`가 단위 테스트와 프로덕션 빌드를 검사한다. 병합 후에는 push 워크플로가 병합 커밋을 다시 검증한다. `deploy`가 성공하면 https://student.kaist.ac.kr/dev 에서 변경을 확인할 수 있다. main은 이 워크플로의 배포 대상에서 제외한다.
+기능 브랜치에서 `dev` 대상으로 PR을 만든다. 병합하면 서버가 약 75초마다 공식 저장소의 dev HEAD를 확인한다. 배포 완료 후 https://student.kaist.ac.kr/dev/build 에서 배포된 SHA를 확인할 수 있다. main과 PR 브랜치는 서버의 자동 배포 대상에서 제외한다.
 
-서버는 약 75초마다 공식 저장소의 dev HEAD를 확인한다. 해당 커밋으로 시작한 push 실행에서 verify가 성공해야 배포한다. 공개 GitHub API를 사용하므로 Actions에 SSH 비밀번호나 서버 키를 등록하지 않는다. 포크 PR의 코드는 GitHub 호스팅 러너에서만 실행한다.
+서버는 공개 저장소를 읽기만 한다. GitHub에 서버 키나 배포 비밀번호를 등록하지 않는다. GitHub Actions 없이도 서버의 테스트와 빌드는 항상 수행된다. GitHub 호스팅 러너 사용이 가능하면 저장소 변수 KAI_ACTIONS_ENABLED를 true로 설정해 PR 빌드와 배포 결과 확인을 추가할 수 있다. 병합 전 검사를 강제하려면 그때 dev 보호 규칙의 필수 검사에 verify를 추가한다.
 
 서버는 설치된 Dockerfile로 같은 커밋을 빌드하고 독립 컨테이너에서 커밋 ID, 대문, 전체 문서와 세션을 확인한다. 새 커밋이 도착하면 이전 결과를 폐기한다. 테스트 frontend(reader)만 교체하며 잠시 접속이 끊길 수 있다. 시작과 게이트 응답을 확인한 뒤 /dev/build에 성공한 커밋 ID를 기록한다. 전환 도중 실패하면 기존 버전을 다시 시작한다. 운영 위키와 테스트 DB, 파일, 게이트, Wiki.js는 재생성하지 않는다.
 
@@ -17,7 +17,7 @@ journalctl --user -u kai-delivery.service -n 50
 cat delivery/status/current delivery/status/previous
 ```
 
-빌드나 사전 점검 실패 시 원인을 해결하고 GitHub Actions에서 해당 실행 전체를 재실행한다. 이미 전환한 버전을 직전 상태로 되돌리려면 아래 명령을 사용한다. 롤백은 자동 배포를 일시 중지한다. 재개한 뒤 새 커밋을 머지하거나 해당 커밋의 Actions를 다시 실행한다.
+같은 커밋은 실패 시 최대 세 번 시도한다. 원인을 해결한 뒤 새 커밋을 병합하거나 delivery/failed를 지우고 kai-delivery.service를 다시 시작한다. 이미 전환한 버전을 직전 상태로 되돌리려면 아래 명령을 사용한다. 롤백은 자동 배포를 일시 중지한다. 재개하면 현재 dev HEAD를 다시 배포한다.
 
 ```sh
 cd ~/kai-dev
