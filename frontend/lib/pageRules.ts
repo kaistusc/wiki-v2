@@ -34,7 +34,7 @@ function parseJsonValue(value: unknown): unknown {
   }
 }
 
-function getGlobalPermissions(group: GroupRow) {
+export function getGlobalPermissions(group: GroupRow) {
   return asStringArray(parseJsonValue(group.permissions));
 }
 
@@ -112,4 +112,16 @@ export function calculatePermissions(groups: GroupRow[], pagePath: string) {
     canDelete: allowed('delete:pages'),
     canMove: allowed('manage:pages'),
   };
+}
+
+export function protectedAccess(groups: GroupRow[], path: string, allowed?: number[]) {
+  const permissions = calculatePermissions(groups, path);
+  if (!allowed || groups.some((g) => getGlobalPermissions(g).includes('manage:system')))
+    return permissions;
+  const canEdit =
+    permissions.canEdit &&
+    groups.some(
+      (group) => allowed.includes(group.id) && calculatePermissions([group], path).canEdit
+    );
+  return { canEdit, canCreate: false, canMove: false, canDelete: false };
 }

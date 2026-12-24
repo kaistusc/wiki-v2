@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
-import { calculatePermissions } from '@/lib/pageRules';
+import { calculatePermissions, protectedAccess } from '@/lib/pageRules';
+import { activeProtection } from '@/lib/policies';
 import { getGroups, currentUserId } from '@/lib/pageAccess';
 
 export async function GET(req: Request) {
@@ -27,13 +28,23 @@ export async function GET(req: Request) {
 
   try {
     const includeGroups = mode !== 'create';
-    const groups = await getGroups(loggedIn ? userId : null, includeGroups);
-    const result = calculatePermissions(
-      groups.filter((group) => group.member),
-      path
+    const groups = await getGroups(userId, includeGroups);
+    const protectedPage = path ? await activeProtection(path) : undefined;
+    const result = protectedAccess(
+      groups.filter((g) => g.member),
+      path,
+      protectedPage?.groups
     );
-    const editGroups =
-      includeGroups && (!result.canEdit || mode === 'parent')
+    const editGroups = protectedPage
+      ? [
+          '관리자',
+          ...groups
+            .filter(
+              (g) => protectedPage.groups.includes(g.id) && calculatePermissions([g], path).canEdit
+            )
+            .map((g) => g.name),
+        ]
+      : includeGroups && (!result.canEdit || mode === 'parent')
         ? groups
             .filter((group) => calculatePermissions([group], path).canEdit)
             .map((group) => group.name)

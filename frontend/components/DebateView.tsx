@@ -1,3 +1,4 @@
+import UserLink from '@/components/UserLink';
 import Link from '@/components/WikiLink';
 import { type DebateComment, type DebateThread, getThread, listThreads } from '@/lib/debate';
 import {
@@ -100,6 +101,7 @@ async function ThreadList({
                 {thread.topic}
               </Link>
               <span className="text-sm text-gray-600">
+                <UserLink id={thread.authorId} name={thread.authorName} /> ·{' '}
                 {STATUS_LABEL[thread.status]} · 댓글 {thread.commentCount} ·{' '}
                 {formatDate(thread.updatedAt)}
               </span>
@@ -178,8 +180,8 @@ async function ThreadView({
         {comments.map((comment) =>
           comment.kind === 'system' ? (
             <p key={comment.id} className="mb-3 px-3 text-sm text-gray-500">
-              관리자 {comment.authorName ?? '알 수 없음'}: {comment.content} (
-              {formatDate(comment.createdAt)})
+              관리자 <UserLink id={comment.authorId} name={comment.authorName} />: {comment.content}{' '}
+              ({formatDate(comment.createdAt)})
             </p>
           ) : (
             <Comment
@@ -238,7 +240,9 @@ function Comment({
         <a href={`#c${comment.seq}`} className="font-bold text-[#0745AD]">
           #{comment.seq}
         </a>
-        <span className="font-semibold">{comment.authorName ?? '알 수 없음'}</span>
+        <span className="font-semibold">
+          <UserLink id={comment.authorId} name={comment.authorName} />
+        </span>
         <span className="text-gray-500">{formatDate(comment.createdAt)}</span>
         {isMod && (
           <form action={setHidden} className="ml-auto">

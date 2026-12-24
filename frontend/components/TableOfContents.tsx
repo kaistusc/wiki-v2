@@ -27,7 +27,9 @@ export default function TableOfContents({ content }: { content: string }) {
 
       headings.forEach((heading) => {
         // ¶ 제거하고 양쪽 공백 제거
-        const text = heading.textContent?.replace(/¶/g, '').trim() || '';
+        const copy = heading.cloneNode(true) as HTMLElement;
+        copy.querySelector('.wiki-section-edit')?.remove();
+        const text = copy.textContent?.replace(/¶/g, '').trim() || '';
         const id = heading.id; // 뷰어가 자동으로 생성한 id 속성 사용
         const level = parseInt(heading.tagName.substring(1));
 

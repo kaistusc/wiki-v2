@@ -1,7 +1,16 @@
+import { devMode } from '@/lib/siteMode';
+import { previewLinks } from '@/lib/preview-links';
+import { redirect } from 'next/navigation';
+
+import { importedFileId } from '@/lib/files';
+import { redirectId } from '@/lib/references';
 import { pageAccess } from '@/lib/pageAccess';
 import { templateActions, withTemplateActions } from '@/lib/templateActions';
 import Link from '@/components/WikiLink';
-import { checkPageWasDeleted, fetchAllPages, getWikiPage } from '@/lib/wiki';
+import { importedPage } from '@/lib/importedPage';
+import { pageDirectory } from '@/lib/pageDirectory';
+import { readerPages } from '@/lib/pageSubset';
+import { checkPageWasDeleted, getWikiPage } from '@/lib/wiki';
 import { titleFromSlug } from '@/lib/parseMarkdown';
 import { parseNavbox } from '@/lib/navbox';
 import { readDesign, renderDesign } from '@/lib/visualTemplate';
@@ -18,10 +27,17 @@ export default async function DocsPage({
   searchParams,
 }: {
   params: Promise<{ slug?: string[] }>;
-  searchParams: Promise<{ mode?: string; thread?: string; error?: string }>;
+  searchParams: Promise<{
+    section?: string;
+    mode?: string;
+    from?: string;
+    redirect?: string;
+    thread?: string;
+    error?: string;
+  }>;
 }) {
   const { slug } = await params;
-  const { mode, thread, error } = await searchParams;
+  const { mode, section, from, redirect: follow, thread, error } = await searchParams;
 
   const safeSlug = slug ?? ['home'];
   const title = titleFromSlug(safeSlug[safeSlug.length - 1]);
@@ -45,12 +61,7 @@ export default async function DocsPage({
     // 아직 삭제 권한에 대한 논의가 진행되지 않아 유저 정보를 가져오진 않음
     const isDeleted = await checkPageWasDeleted(path);
     if (isDeleted) {
-      return (
-        <WikiError
-          title="문서가 삭제됨"
-          message="해당 문서는 삭제되었습니다. 복원을 원하는 경우 학부 총학생회 메일(kaistua@student.kaist.ac.kr)로 문의해주세요."
-        />
-      );
+      return <WikiError title="문서가 삭제됨" message="해당 문서는 삭제되었습니다." />;
     }
 
     if (mode === 'edit') {
@@ -74,6 +85,11 @@ export default async function DocsPage({
     );
   }
 
+  if (!mode && page.title.startsWith('파일:')) {
+    const fileId = await importedFileId(page.title);
+    if (fileId) redirect('/files/' + fileId);
+  }
+
   if (mode === 'source') {
     return <SourceView title={page.title || title} content={page.content} />;
   }
@@ -90,7 +106,48 @@ export default async function DocsPage({
     );
   }
 
-  const allPages = await fetchAllPages();
+  const [allPages, live] = await Promise.all([pageDirectory(), importedPage(page.id)]);
+  if (live && live.failed !== null && !mode) {
+    return (
+      <div role="status">
+        {live.failed
+          ? '서식을 처리하지 못했습니다. 원문을 확인해 주세요.'
+          : '서식을 갱신하고 있습니다.'}
+        {live.failed ? (
+          <Link href={'/docs/' + path + '?mode=edit'}>원문 편집</Link>
+        ) : (
+          <meta httpEquiv="refresh" content="2" />
+        )}
+      </div>
+    );
+  }
+  const alias = allPages.find((p) => p.id === Number(from));
+  let notice = '';
+  if (!mode && follow !== 'no' && redirectId(page.content) !== null) {
+    const seen = new Set<number>([page.id]);
+    let next = redirectId(page.content);
+    let destination;
+    while (next !== null) {
+      destination = allPages.find((p) => p.id === next);
+      if (!destination || seen.has(next) || seen.size >= 12) {
+        notice = destination
+          ? '넘겨주기가 순환하거나 너무 깁니다.'
+          : '넘겨줄 문서를 찾을 수 없습니다.';
+        break;
+      }
+      seen.add(next);
+      const target = await getWikiPage(destination.path);
+      if (!target) {
+        notice = '넘겨줄 문서를 찾을 수 없습니다.';
+        break;
+      }
+      next = redirectId(target.content);
+    }
+    if (!notice && destination) {
+      const targetPath = destination.path.split('/').map(encodeURIComponent).join('/');
+      redirect('/docs/' + targetPath + '?from=' + page.id);
+    }
+  }
   async function actions(name: string, target: string, visual: boolean) {
     const permissions = await pageAccess(target).catch(() => ({
       canEdit: false,
@@ -101,25 +158,49 @@ export default async function DocsPage({
   const design = page.title.startsWith('틀:')
     ? (readDesign(page.content) ?? parseNavbox(page.content, allPages).design)
     : undefined;
-  const rendered = await injectTemplates(
-    design ? renderDesign(design, {}, 'sample', true) : page.render,
-    allPages,
-    getWikiPage,
-    actions
-  );
+  const rendered =
+    live && page.render?.startsWith('<div class="kai-import">')
+      ? page.render
+      : await injectTemplates(
+          design ? renderDesign(design, {}, 'sample', true) : page.render,
+          allPages,
+          getWikiPage,
+          actions,
+          path
+        );
   let render = rendered;
   if (page.title.startsWith('틀:')) {
     const controls = await actions(page.title, path, !!readDesign(page.content));
     render = design ? withTemplateActions(rendered, controls) : rendered + controls;
   }
-  const pageWithTemplates = { ...page, render };
+  const pageWithTemplates = {
+    ...page,
+    wikitext: !!live,
+    render: devMode ? await previewLinks(render, page.title, allPages) : render,
+  };
 
   return (
-    <ClientEditor
-      key={path}
-      page={pageWithTemplates}
-      title={page.title || title}
-      allPages={allPages}
-    />
+    <>
+      {alias && !mode && (
+        <p className="mb-2 text-sm">
+          (
+          <Link className="text-[#0645ad]" href={'/docs/' + alias.path + '?redirect=no'}>
+            {alias.title}
+          </Link>
+          에서 넘어옴)
+        </p>
+      )}
+      {notice && <p role="alert">{notice}</p>}
+      <ClientEditor
+        key={path + (mode === 'edit' ? '?edit' + (section ?? '') : '')}
+        page={pageWithTemplates}
+        title={page.title || title}
+        allPages={
+          mode || page.title.startsWith('분류:')
+            ? allPages
+            : readerPages(allPages, path, pageWithTemplates.render)
+        }
+      />
+    </>
   );
 }

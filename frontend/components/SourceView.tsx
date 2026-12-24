@@ -12,9 +12,11 @@ export default function SourceView({ title, content }: { title: string; content:
 
   return (
     <section>
-      <h1 className="border-b border-gray-200 pb-3 text-3xl font-bold tracking-tight text-gray-900 break-words">
-        {title} <span className="text-xl font-normal text-gray-600">원문 보기</span>
-      </h1>
+      <header className="wiki-page-title">
+        <h1>
+          {title} <span className="text-xl font-normal text-gray-600">원문 보기</span>
+        </h1>
+      </header>
       <div className="my-3 leading-6">
         <label htmlFor="wiki-source">문서의 원본을 보거나 복사할 수 있습니다.</label>{' '}
         {permissions?.canEdit ? (

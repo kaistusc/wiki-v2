@@ -4,7 +4,7 @@ import { currentUserId } from './pageAccess';
 import type { WikiPageHistoryItem } from './wiki';
 
 let ready: Promise<void> | undefined;
-function ensureTable() {
+export function ensureCategoryHistory() {
   return (ready ??= pool
     .query(
       `
@@ -29,7 +29,7 @@ export async function prepareCategoryHistory(
   events: { name: string; message: string }[]
 ) {
   if (!events.length) return;
-  await ensureTable();
+  await ensureCategoryHistory();
   const author = await currentUserId();
   const { rows } = await pool.query<{ id: number; title: string }>(
     `SELECT id,title FROM pages WHERE title LIKE '분류:%' AND path NOT LIKE '\\_\\_trash\\_\\_/%' AND "localeCode"='en'`
@@ -54,7 +54,7 @@ export async function categoryHistory(pageId: number): Promise<WikiPageHistoryIt
   const page = await pool.query('SELECT title FROM pages WHERE id=$1', [pageId]);
   const name = pageCategory(page.rows[0]?.title ?? '');
   if (!name) return [];
-  await ensureTable();
+  await ensureCategoryHistory();
   const { rows } = await pool.query(
     `
     SELECT h.id,h.created_at,h.author_id,u.name,h.message FROM wiki_category_history h

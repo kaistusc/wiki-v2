@@ -1,24 +1,19 @@
+import { basePath } from '@/lib/siteMode';
 import type { Metadata } from 'next';
 import Image from 'next/image';
-import { Inter } from 'next/font/google';
+import '@fontsource-variable/inter/wght.css';
 
 import './globals.css';
 import './categories.css';
 
 import SpaceNavigation from '@/components/SpaceNavigation';
-import { fetchAllPages } from '@/lib/wiki';
+import { navigationPages } from '@/lib/pageSubset';
+import { pageDirectory } from '@/lib/pageDirectory';
 import { PagePermissionProvider } from '@/components/PagePermissions';
 import Link from '@/components/WikiLink';
 import WikiTabs from '@/components/WikiTabs';
 import SearchBar from '@/components/SearchBar';
 import WikiLoginButton from '@/components/WikiLoginButton';
-
-const inter = Inter({
-  weight: ['400', '500', '700'],
-  subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: '카이스트 백과사전',
@@ -31,6 +26,8 @@ const toolGroups = [
     links: [
       ['/write', '새 문서 만들기'],
       ['/upload', '파일 올리기'],
+      ['/files', '파일 모아보기'],
+      ['/special', '특수 문서 목록'],
     ],
     print: true,
   },
@@ -43,12 +40,13 @@ const toolGroups = [
   },
 ];
 
+export const dynamic = 'force-dynamic';
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const pages = await fetchAllPages();
+  const pages = await pageDirectory();
   const featured = (process.env.WIKI_FEATURED_CATEGORIES ?? '')
     .split(',')
     .map((n) => n.trim())
@@ -56,28 +54,27 @@ export default async function RootLayout({
 
   return (
     <html lang="ko" className="h-full">
-      <body
-        className={`${inter.variable} font-sans antialiased text-[#54595D] h-full flex flex-col`}
-      >
+      <body className={`font-sans antialiased text-[#54595D] h-full flex flex-col`}>
         {/* 시작!!*/}
         <div className="flex w-full min-h-screen relative items-start">
           {/* 좌측 사이드바 */}
-          <aside className="w-[13em] shrink-0 pt-6 px-4 hidden md:block relative z-10">
+          <aside className="w-[13em] shrink-0 pt-3 px-4 hidden md:block relative z-10">
             {/* 로고 */}
-            <div className="mb-7 text-center">
-              <Link href="/" className="block group">
+            <div className="mb-5 flex h-24 items-center justify-center">
+              <Link href="/" className="block w-full max-w-[10rem]">
                 <Image
-                  src="/logo.png"
+                  unoptimized
+                  src={basePath + '/logo.png'}
                   alt="KAIST WIKI Logo"
-                  width={500}
-                  height={202}
-                  className="object-contain"
+                  width={1000}
+                  height={404}
+                  className="h-auto w-full object-contain"
                   priority
                 />
               </Link>
             </div>
 
-            <SpaceNavigation featured={featured} pages={pages} />
+            <SpaceNavigation featured={featured} {...navigationPages(pages)} />
 
             <nav aria-labelledby="wiki-tools" className="mb-6 ml-1 text-xs">
               <h3 id="wiki-tools" className="border-b border-[#c8ccd1] pb-1 font-bold">
@@ -107,7 +104,7 @@ export default async function RootLayout({
               <Link href="/categories" className="mr-auto md:hidden">
                 전체 분류 모아보기
               </Link>
-              <WikiLoginButton allPages={pages} />
+              <WikiLoginButton />
             </div>
 
             <PagePermissionProvider>
@@ -115,20 +112,27 @@ export default async function RootLayout({
               <div className="flex flex-col-reverse lg:flex-row items-end relative">
                 <WikiTabs />
                 <div className="mb-1 relative z-20">
-                  <SearchBar pages={pages} />
+                  <SearchBar />
                 </div>
               </div>
 
               {/* 메인 콘텐츠 박스 */}
               <main className="bg-white border border-[#A7D7F9] p-8 min-h-[600px] relative -mt-[1px] z-0 shadow-sm">
-                <div className="text-[14px] leading-[1.4]">{children}</div>
+                <div className="wiki-page">{children}</div>
               </main>
             </PagePermissionProvider>
 
             {/* 푸터 */}
             <footer className="mt-4 text-xs text-[#54595D] text-center leading-5 px-4">
-              <p>이 문서는 2026년 2월 15일 (토) 00:00에 마지막으로 편집되었습니다.</p>
-              <div className="mt-2 space-x-4 text-[#0745AD]">대충 아래에 들어갈 단어들</div>
+              <nav
+                aria-label="하단 바로가기"
+                className="flex flex-wrap justify-center gap-x-4 text-[#0745ad] [&_a:hover]:underline"
+              >
+                <Link href="/">대문</Link>
+                <Link href="/docs/allpages">전체 문서 목록</Link>
+                <Link href="/recent">최근 변경</Link>
+                <Link href="/special">특수 문서 목록</Link>
+              </nav>
             </footer>
           </div>
         </div>

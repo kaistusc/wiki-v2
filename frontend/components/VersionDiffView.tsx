@@ -1,5 +1,6 @@
 'use client';
 
+import UserLink from '@/components/UserLink';
 type WikiPageSummary = {
   id: number;
   title: string;
@@ -12,6 +13,7 @@ type DiffNavigationTarget = {
 };
 
 type DiffSide = {
+  authorId: number | null;
   versionId: number;
   versionDate: string;
   authorName: string | null;
@@ -261,7 +263,7 @@ function DiffVersionHeader({
       </button>
 
       <div>
-        <span>{version.authorName ?? 'Unknown'}</span>
+        <UserLink id={version.authorId} name={version.authorName} />
       </div>
 
       {version.editMessage ? (
@@ -321,17 +323,14 @@ export default function VersionDiffView({
   // 오른쪽 다음 판의 "다음 편집 →": diff 화면에서 오른쪽 판만 더 최신 판으로 변경
   onMoveNewerSide: (target: DiffNavigationTarget) => void;
 }) {
-  const rows = buildLineDiff(oldVersion.content, newVersion.content);
-  const visibleRows = buildContextualRows(rows, 2);
-
   const isOldVersionLatest = !oldVersion.nextVersion;
   const isNewVersionLatest = !newVersion.nextVersion;
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-5">
-      <div className="mb-3 border-b border-gray-400 pb-2">
-        <h1 className="text-2xl font-semibold">&quot;{pageTitle}&quot;의 두 판 사이의 차이</h1>
-      </div>
+    <div>
+      <header className="wiki-page-title">
+        <h1>&quot;{pageTitle}&quot;의 두 판 사이의 차이</h1>
+      </header>
 
       <div className="mb-3">
         <button
@@ -363,37 +362,69 @@ export default function VersionDiffView({
         />
       </div>
 
-      <div className="overflow-x-auto border-t border-gray-400 pt-3">
-        <div className="grid min-w-[900px] grid-cols-[1fr_1fr] gap-x-2 gap-y-1.5">
-          <div className="mb-1 text-sm font-semibold">이전 판</div>
-          <div className="mb-1 text-sm font-semibold">다음 판</div>
+      <ContentDiff before={oldVersion.content} after={newVersion.content} />
+    </div>
+  );
+}
 
-          {visibleRows.length === 0 && (
-            <div className="col-span-2 rounded border border-gray-200 bg-gray-50 px-3 py-6 text-center text-sm text-gray-500">
-              두 판 사이에 표시할 변경 사항이 없습니다.
-            </div>
-          )}
+export function ContentDiff({
+  before,
+  after,
+  left = '이전 판',
+  right = '다음 판',
+}: {
+  before: string;
+  after: string;
+  left?: string;
+  right?: string;
+}) {
+  if (before.split('\n').length * after.split('\n').length > 4000000)
+    return (
+      <div className="grid grid-cols-2 gap-4">
+        <pre className="overflow-auto">
+          {left}
+          {'\n'}
+          {before}
+        </pre>
+        <pre className="overflow-auto">
+          {right}
+          {'\n'}
+          {after}
+        </pre>
+      </div>
+    );
+  const visibleRows = buildContextualRows(buildLineDiff(before, after), 2);
+  return (
+    <div className="overflow-x-auto border-t border-gray-400 pt-3">
+      <div className="grid min-w-[900px] grid-cols-[1fr_1fr] gap-x-2 gap-y-1.5">
+        <div className="mb-1 text-sm font-semibold">{left}</div>
+        <div className="mb-1 text-sm font-semibold">{right}</div>
 
-          {visibleRows.map((row, index) => {
-            if (row.type === 'context') {
-              return (
-                <div
-                  key={`context-${index}`}
-                  className="col-span-2 rounded border border-gray-200 bg-gray-100 px-3 py-1 text-center text-xs text-gray-500"
-                >
-                  변경 없는 {row.skippedCount}줄 생략
-                </div>
-              );
-            }
+        {visibleRows.length === 0 && (
+          <div className="col-span-2 rounded border border-gray-200 bg-gray-50 px-3 py-6 text-center text-sm text-gray-500">
+            두 판 사이에 표시할 변경 사항이 없습니다.
+          </div>
+        )}
 
+        {visibleRows.map((row, index) => {
+          if (row.type === 'context') {
             return (
-              <div key={`diff-${index}`} className="contents">
-                <DiffCell row={row} side="left" />
-                <DiffCell row={row} side="right" />
+              <div
+                key={`context-${index}`}
+                className="col-span-2 rounded border border-gray-200 bg-gray-100 px-3 py-1 text-center text-xs text-gray-500"
+              >
+                변경 없는 {row.skippedCount}줄 생략
               </div>
             );
-          })}
-        </div>
+          }
+
+          return (
+            <div key={`diff-${index}`} className="contents">
+              <DiffCell row={row} side="left" />
+              <DiffCell row={row} side="right" />
+            </div>
+          );
+        })}
       </div>
     </div>
   );

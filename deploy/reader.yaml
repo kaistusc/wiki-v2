@@ -1,0 +1,16 @@
+services:
+  reader:
+    image: kai-dev-ui:${KAI_RELEASE:?}
+    pull_policy: never
+    volumes: !override
+      - ./uploads/mw:/mw:ro
+    environment:
+      KAI_RELEASE: ${KAI_RELEASE:?}
+      NEXT_PUBLIC_KAI_DEV: "1"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/dev/api/build').then(async r => process.exit((await r.text()) === process.env.KAI_RELEASE ? 0 : 1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s

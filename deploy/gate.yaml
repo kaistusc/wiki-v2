@@ -1,0 +1,4 @@
+services:
+  gate:
+    volumes:
+      - ./delivery/status:/release:ro
