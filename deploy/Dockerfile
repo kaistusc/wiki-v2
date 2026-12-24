@@ -4,6 +4,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN corepack pnpm install --frozen-lockfile
 COPY . .
+RUN test -s app/api/build/route.ts
 RUN --network=none node unit.cjs && node --experimental-strip-types --test tests/*.test.mjs
 RUN --network=none corepack pnpm run build --webpack
 

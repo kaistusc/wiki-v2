@@ -76,3 +76,6 @@ wiki/cache
 *.swp
 *.tmp
 *.temp
+
+# Next.js source route used for the private container health check
+!frontend/app/api/build/
