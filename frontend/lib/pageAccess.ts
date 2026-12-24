@@ -3,7 +3,8 @@ import { cache } from 'react';
 
 import { pool } from './db';
 import { fetchWikiUserProfile } from './wikiProfile';
-import { calculatePermissions, type GroupRow } from './pageRules';
+import { activeProtection } from './policies';
+import { getGlobalPermissions, protectedAccess, type GroupRow } from './pageRules';
 
 export async function getGroups(userId: string | null, includeAll: boolean) {
   const client = await pool.connect();
@@ -44,6 +45,11 @@ const memberGroups = cache(async () => {
   const id = await currentUserId();
   return id ? getGroups(id, false) : [];
 });
+export async function isAdmin() {
+  return (await memberGroups()).some((g) => getGlobalPermissions(g).includes('manage:system'));
+}
 export async function pageAccess(path: string) {
-  return calculatePermissions(await memberGroups(), path);
+  const groups = await memberGroups();
+  const protection = path && groups.length ? await activeProtection(path) : undefined;
+  return protectedAccess(groups, path, protection?.groups);
 }

@@ -13,7 +13,7 @@ export default function PermissionDeniedView({
 }) {
   return (
     <section className="text-[#202122] leading-relaxed">
-      <header className="wiki-category-title">
+      <header className="wiki-page-title">
         <h1>권한 없음</h1>
       </header>
       <p className="my-4">{message}</p>

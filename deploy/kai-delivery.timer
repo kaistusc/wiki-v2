@@ -1,0 +1,8 @@
+[Unit]
+Description=Check wiki dev for approved builds
+[Timer]
+OnActiveSec=10s
+OnUnitInactiveSec=75s
+AccuracySec=3s
+[Install]
+WantedBy=timers.target

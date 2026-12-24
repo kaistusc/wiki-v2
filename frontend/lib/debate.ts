@@ -1,3 +1,5 @@
+import type { PoolClient } from 'pg';
+
 import { pool } from './db';
 import { type DebateStatus, type ModAction, systemMessage } from './debateRules';
 
@@ -7,6 +9,7 @@ export type DebateThread = {
   topic: string;
   status: DebateStatus;
   commentCount: number;
+  authorId: number | null;
   authorName: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -18,11 +21,11 @@ export type DebateComment = {
   kind: 'user' | 'system';
   content: string;
   hidden: boolean;
+  authorId: number | null;
   authorName: string | null;
   createdAt: Date;
 };
 
-type Client = Awaited<ReturnType<typeof pool.connect>>;
 type Page = { id: number; path: string; title: string };
 
 let ready: Promise<void> | undefined;
@@ -53,7 +56,7 @@ function ensureTables() {
     }));
 }
 
-async function tx<T>(fn: (client: Client) => Promise<T>): Promise<T> {
+async function tx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   await ensureTables();
   const client = await pool.connect();
   try {
@@ -100,6 +103,7 @@ function toThread(row: Record<string, unknown>): DebateThread {
     topic: row.topic as string,
     status: row.status as DebateStatus,
     commentCount: row.comment_count as number,
+    authorId: row.author_id as number | null,
     authorName: (row.author_name as string | null) ?? null,
     createdAt: row.created_at as Date,
     updatedAt: row.updated_at as Date,
@@ -128,7 +132,7 @@ export async function getThread(
   ]);
   if (!rows[0]) return null;
   const comments = await pool.query(
-    `SELECT c.id, c.seq, c.kind, c.hidden, c.created_at, u.name AS author_name,
+    `SELECT c.id, c.seq, c.kind, c.hidden, c.author_id, c.created_at, u.name AS author_name,
       CASE WHEN c.hidden AND NOT $2 THEN '' ELSE c.content END AS content
     FROM wiki_debate_comment c
     LEFT JOIN users u ON u.id = c.author_id
@@ -143,6 +147,7 @@ export async function getThread(
       kind: row.kind as 'user' | 'system',
       content: row.content as string,
       hidden: row.hidden as boolean,
+      authorId: row.author_id as number | null,
       authorName: (row.author_name as string | null) ?? null,
       createdAt: row.created_at as Date,
     })),
@@ -195,7 +200,7 @@ export function moderate(threadId: number, userId: number, action: ModAction) {
     if (!thread) return false;
 
     let from: string | undefined;
-    let changed = 0;
+    let changed: number | null = 0;
     if (action.type === 'status' && thread.status !== action.status) {
       ({ rowCount: changed } = await client.query(
         'UPDATE wiki_debate_thread SET status = $2, updated_at = now() WHERE id = $1',
@@ -231,4 +236,27 @@ export function moderate(threadId: number, userId: number, action: ModAction) {
     );
     return true;
   });
+}
+
+export async function userThreads(userId: number, pageIds: number[], offset: number) {
+  await ensureTables();
+  const { rows } = await pool.query<{
+    id: number;
+    page_id: number;
+    topic: string;
+    status: DebateStatus;
+    seq: number;
+    stamp: Date;
+    comments: number;
+  }>(
+    `
+    SELECT t.id::int, t.page_id, t.topic, t.status, max(c.seq) AS seq,
+           max(c.created_at) AS stamp, count(*)::int AS comments
+    FROM wiki_debate_thread t JOIN wiki_debate_comment c ON c.thread_id=t.id
+    WHERE c.author_id=$1 AND c.kind='user' AND NOT c.hidden AND t.page_id=ANY($2::int[])
+    GROUP BY t.id ORDER BY stamp DESC, t.id DESC LIMIT 11 OFFSET $3
+  `,
+    [userId, pageIds, offset]
+  );
+  return rows;
 }

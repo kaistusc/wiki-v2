@@ -19,13 +19,16 @@ export default function WikiError({
   actionButton,
 }: WikiErrorProps) {
   return (
-    <div className="max-w-2xl mx-auto p-12 text-center mt-20 bg-gray-50 border border-gray-200">
-      <h1 className="text-3xl font-bold text-gray-900 mb-4 flex flex-col justify-center items-center gap-3">
-        Error: {code}
-      </h1>
+    <div>
+      <header className="wiki-page-title">
+        <h1>
+          {title}
+          {code && <> ({code})</>}
+        </h1>
+      </header>
       <p className="text-gray-600 mb-8 whitespace-pre-wrap leading-relaxed">{message}</p>
 
-      <div className="flex justify-center items-center gap-4">
+      <div className="flex items-center gap-4">
         {actionButton}
 
         {showHomeButton && (

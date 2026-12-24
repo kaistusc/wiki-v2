@@ -143,12 +143,6 @@ function SourceForm({ pages, initialTitle, onSave }: Props) {
         void save();
       }}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#a2a9b1] pb-3">
-        <h1 className="text-3xl font-semibold">새 틀 만들기</h1>
-        <Link href="/templates" className="text-[#36c] hover:underline">
-          틀 모아보기
-        </Link>
-      </header>
       <label className="block font-bold">
         틀 이름
         <span className="mt-2 flex max-w-lg">

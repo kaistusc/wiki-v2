@@ -1,32 +1,18 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
-function getUserPagePath(username: string) {
-  return `/docs/${encodeURIComponent(`${username}`)}`;
-}
+import { fetchWikiUserProfile } from '@/lib/wikiProfile';
 
 export async function GET() {
-  const cookieStore = await cookies();
-
-  const token = cookieStore.get('wikijs_token')?.value ?? null;
-  const username = cookieStore.get('wikijs_username')?.value ?? null;
-  const email = cookieStore.get('wikijs_user_email')?.value ?? null;
-  const id = cookieStore.get('wikijs_user_id')?.value ?? null;
-
-  if (!token || !username) {
-    return NextResponse.json({
-      loggedIn: false,
-      user: null,
-    });
-  }
-
+  const token = (await cookies()).get('wikijs_token')?.value;
+  const profile = token ? await fetchWikiUserProfile(token) : null;
+  if (!profile?.id) return NextResponse.json({ loggedIn: false, user: null });
   return NextResponse.json({
     loggedIn: true,
     user: {
-      id,
-      name: username,
-      email,
-      href: getUserPagePath(username),
+      id: String(profile.id),
+      name: profile.name || '사용자 #' + profile.id,
+      href: '/users/' + profile.id,
     },
   });
 }

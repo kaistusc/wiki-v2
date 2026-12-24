@@ -1,4 +1,5 @@
 'use client';
+import { basePath } from '@/lib/siteMode';
 
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -64,7 +65,7 @@ export default function NewPageEditorClient({
           mode: 'create',
         });
 
-        const res = await fetch(`/api/wiki/auth/page-permissions?${query.toString()}`, {
+        const res = await fetch(`${basePath}/api/wiki/auth/page-permissions?${query.toString()}`, {
           method: 'GET',
           cache: 'no-store',
         });
@@ -107,7 +108,7 @@ export default function NewPageEditorClient({
     };
   }, [parentPath]);
 
-  const { handleSave, dialog, settings } = useDocumentSave(
+  const { draftControl, handleSave, dialog, settings } = useDocumentSave(
     allPages,
     selectedParent,
     undefined,
@@ -140,6 +141,7 @@ export default function NewPageEditorClient({
       {dialog}
       {settings}
       <WikiEditorWrapper
+        draftControl={draftControl}
         contextPath={selectedParent}
         storedContent={markdown}
         allPages={allPages}

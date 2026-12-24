@@ -1,5 +1,6 @@
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 
+import { dynamicList } from './dynamicList';
 import { parseNavbox } from './navbox';
 import { withTemplateActions } from './templateActions';
 import { templateCalls, templateTitle, type TemplatePage } from './templateSyntax';
@@ -11,7 +12,8 @@ export async function injectTemplates(
   html: string,
   pages: TemplatePage[],
   load: (path: string) => Promise<{ render: string; content?: string } | null>,
-  actions?: (title: string, path: string, visual: boolean) => Promise<string>
+  actions?: (title: string, path: string, visual: boolean) => Promise<string>,
+  context = ''
 ) {
   if (!html || !/\{\{|\(\*/.test(html)) return html || '';
   const paths = new Map(
@@ -62,6 +64,13 @@ export async function injectTemplates(
         children.push({ ...node, value: substitute(text.slice(cursor, start)) });
         cursor = start + match.raw.length;
         const path = paths.get(match.title);
+        if (!path) {
+          const list = dynamicList(match.title, match.args, pages, context);
+          if (list) {
+            children.push(...parseFragment(list).childNodes);
+            continue;
+          }
+        }
         if (!path) {
           const link = parseFragment('<a class="wiki-missing-template"></a>').childNodes[0];
           if ('attrs' in link) {

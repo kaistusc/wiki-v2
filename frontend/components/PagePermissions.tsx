@@ -1,4 +1,5 @@
 'use client';
+import { basePath } from '@/lib/siteMode';
 
 import { useParams, usePathname } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
@@ -33,7 +34,7 @@ export function PagePermissionProvider({ children }: { children: React.ReactNode
     async function load() {
       try {
         const query = new URLSearchParams({ path });
-        const response = await fetch(`/api/wiki/auth/page-permissions?${query}`, {
+        const response = await fetch(`${basePath}/api/wiki/auth/page-permissions?${query}`, {
           cache: 'no-store',
           signal,
         });

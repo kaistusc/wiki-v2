@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic';
 
 type SearchParams = {
   title?: string;
+  form?: string;
 };
 
 export default async function WritePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -16,5 +17,12 @@ export default async function WritePage({ searchParams }: { searchParams: Promis
 
   console.log('Prefill Title (server):', prefillTitle);
 
-  return <ClientPage allPages={allPages} prefillTitle={prefillTitle} />;
+  return (
+    <ClientPage
+      key={resolvedSearchParams.form}
+      form={resolvedSearchParams.form}
+      allPages={allPages}
+      prefillTitle={prefillTitle}
+    />
+  );
 }

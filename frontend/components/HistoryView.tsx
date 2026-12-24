@@ -1,10 +1,14 @@
 'use client';
+import { basePath } from '@/lib/siteMode';
 
 import { useMemo, useState } from 'react';
 
+import UserLink from '@/components/UserLink';
 import type { WikiPageHistory } from '@/lib/wiki';
 import { renderWikiLinks } from '@/lib/wikiLinks';
 
+import Link from './WikiLink';
+import { usePagePermissions } from './PagePermissions';
 import MarkdownViewer from './MarkdownViewer';
 import VersionDiffView from './VersionDiffView';
 
@@ -63,6 +67,7 @@ type DiffNavigationTarget = {
 };
 
 type DiffVersion = {
+  authorId: number | null;
   versionId: number;
   versionDate: string;
   authorName: string | null;
@@ -284,12 +289,14 @@ function VersionPreview({
   const renderedContent = renderWikiLinks(version.content, pageById, pageByTitle);
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-6">
-      <h1 className="text-2xl font-semibold mb-4">{version.title}</h1>
+    <div className="min-w-0">
+      <header className="wiki-page-title">
+        <h1>{version.title}</h1>
+      </header>
 
       <div className="mb-8 border border-yellow-400 bg-yellow-50 px-5 py-4 text-sm text-gray-800">
         <p>
-          <span className="font-semibold text-blue-700">{version.authorName}</span>
+          <UserLink id={version.authorId} name={version.authorName} />
           님의 {formattedDate} 판
           {version.editMessage ? (
             <span className="text-gray-700"> ({version.editMessage})</span>
@@ -379,7 +386,13 @@ function VersionPreview({
         <p className="mt-1">
           <button type="button" onClick={onBack} className="text-blue-600 hover:underline">
             역사로 돌아가기
-          </button>
+          </button>{' '}
+          <Link
+            className="wiki-section-action"
+            href={'/revision/' + version.pageId + '/' + version.versionId}
+          >
+            고유 링크
+          </Link>
         </p>
       </div>
 
@@ -399,6 +412,7 @@ export default function HistoryView({
   pageId,
   allPages,
 }: HistoryViewProps) {
+  const permissions = usePagePermissions();
   const [selectedVersion, setSelectedVersion] = useState<WikiPageVersion | null>(null);
   const [isLoadingVersion, setIsLoadingVersion] = useState(false);
 
@@ -474,7 +488,7 @@ export default function HistoryView({
       const clickedItem = history.trail[index] as HistoryItemWithDisplay;
 
       if (index === 0) {
-        const res = await fetch(`/api/wiki/current/${pageId}`);
+        const res = await fetch(`${basePath}/api/wiki/current/${pageId}`);
 
         if (!res.ok) {
           const text = await res.text();
@@ -496,7 +510,9 @@ export default function HistoryView({
           tags: [],
           isPrivate: false,
           isPublished: true,
-          authorId: String(currentPage.authorId ?? clickedItem.authorId ?? ''),
+          authorId: String(
+            clickedItem.displayAuthorId ?? currentPage.authorId ?? clickedItem.authorId ?? ''
+          ),
           authorName: getDisplayAuthorName(clickedItem) ?? currentPage.authorName ?? 'Unknown',
           action: 'current',
           createdAt:
@@ -517,7 +533,7 @@ export default function HistoryView({
         return;
       }
 
-      const res = await fetch(`/api/wiki/version/${pageId}/${newerItem.versionId}`);
+      const res = await fetch(`${basePath}/api/wiki/version/${pageId}/${newerItem.versionId}`);
 
       if (!res.ok) {
         const text = await res.text();
@@ -528,6 +544,7 @@ export default function HistoryView({
 
       setSelectedVersion({
         ...version,
+        authorId: String(clickedItem.displayAuthorId ?? clickedItem.authorId ?? ''),
         versionId,
         versionDate: getDisplayDate(clickedItem),
         authorName: getDisplayAuthorName(clickedItem),
@@ -555,6 +572,7 @@ export default function HistoryView({
 
     const base = {
       versionId: item.versionId,
+      authorId: item.displayAuthorId ?? item.authorId,
       versionDate: getDisplayDate(item),
       authorName: getDisplayAuthorName(item),
       editMessage: item.editMessage ?? null,
@@ -563,7 +581,7 @@ export default function HistoryView({
     };
 
     if (index === 0) {
-      const res = await fetch(`/api/wiki/current/${pageId}`);
+      const res = await fetch(`${basePath}/api/wiki/current/${pageId}`);
 
       if (!res.ok) {
         const text = await res.text();
@@ -585,7 +603,7 @@ export default function HistoryView({
       throw new Error('This version cannot be opened.');
     }
 
-    const res = await fetch(`/api/wiki/version/${pageId}/${versionProvider.versionId}`);
+    const res = await fetch(`${basePath}/api/wiki/version/${pageId}/${versionProvider.versionId}`);
 
     if (!res.ok) {
       const text = await res.text();
@@ -692,11 +710,7 @@ export default function HistoryView({
   }
 
   if (isLoadingDiff) {
-    return (
-      <div className="max-w-6xl mx-auto px-6 py-6 text-sm text-gray-500">
-        선택한 두 판을 비교하는 중...
-      </div>
-    );
+    return <div className="min-w-0 text-sm text-gray-500">선택한 두 판을 비교하는 중...</div>;
   }
 
   if (diffVersions) {
@@ -719,11 +733,7 @@ export default function HistoryView({
   }
 
   if (isLoadingVersion) {
-    return (
-      <div className="max-w-6xl mx-auto px-6 py-6 text-sm text-gray-500">
-        선택한 판을 불러오는 중...
-      </div>
-    );
+    return <div className="min-w-0 text-sm text-gray-500">선택한 판을 불러오는 중...</div>;
   }
 
   if (selectedVersion) {
@@ -754,9 +764,9 @@ export default function HistoryView({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-6">
-      <div className="border-b border-gray-300 pb-3 mb-4">
-        <h1 className="text-2xl font-semibold">&quot;{pageTitle}&quot;의 편집 역사</h1>
+    <div className="min-w-0">
+      <header className="wiki-page-title">
+        <h1>&quot;{pageTitle}&quot;의 편집 역사</h1>
 
         <button
           type="button"
@@ -764,11 +774,11 @@ export default function HistoryView({
             handleResetFilter();
             setIsFilterOpen(false);
           }}
-          className="mt-2 text-sm text-blue-600 hover:underline"
+          className="wiki-section-action"
         >
           이 문서의 기록 보기
         </button>
-      </div>
+      </header>
 
       <div className="mb-4 border border-gray-300 bg-gray-50">
         <button
@@ -886,7 +896,12 @@ export default function HistoryView({
               {filteredEntries.map(({ item, originalIndex }) => {
                 const isLatest = originalIndex === 0;
                 const formattedDate = formatHistoryDate(getDisplayDate(item));
-                const displayAuthorName = getDisplayAuthorName(item);
+                const displayAuthorName = (
+                  <UserLink
+                    id={item.displayAuthorId ?? item.authorId}
+                    name={getDisplayAuthorName(item)}
+                  />
+                );
 
                 if (originalIndex === -1)
                   return (
@@ -976,19 +991,52 @@ export default function HistoryView({
                           {formattedDate}
                         </button>
 
-                        <span className="font-semibold text-red-600">{displayAuthorName}</span>
+                        <Link
+                          prefetch={false}
+                          className="wiki-section-action"
+                          href={'/revision/' + pageId + '/' + item.versionId}
+                        >
+                          고유 링크
+                        </Link>
+                        {!isLatest && permissions?.canEdit && (
+                          <Link
+                            prefetch={false}
+                            className="wiki-section-action"
+                            href={'/revision/' + pageId + '/' + item.versionId + '#restore'}
+                          >
+                            복원 검토
+                          </Link>
+                        )}
+                        <span className="font-semibold">{displayAuthorName}</span>
 
                         <span className="text-gray-700">(</span>
 
-                        <button type="button" className="text-red-600 hover:underline">
-                          토론
-                        </button>
+                        {(item.displayAuthorId ?? item.authorId) ? (
+                          <>
+                            <Link
+                              prefetch={false}
+                              href={
+                                '/users/' + (item.displayAuthorId ?? item.authorId) + '#debates'
+                              }
+                              className="text-[#0645ad] hover:underline"
+                            >
+                              토론
+                            </Link>
+                            <span className="text-gray-700">|</span>
+                          </>
+                        ) : null}
 
-                        <span className="text-gray-700">|</span>
-
-                        <button type="button" className="text-blue-600 hover:underline">
-                          기여
-                        </button>
+                        {(item.displayAuthorId ?? item.authorId) ? (
+                          <Link
+                            prefetch={false}
+                            className="text-blue-600 hover:underline"
+                            href={'/recent?user=' + (item.displayAuthorId ?? item.authorId)}
+                          >
+                            기여
+                          </Link>
+                        ) : (
+                          <span>기여</span>
+                        )}
 
                         <span className="text-gray-700">)</span>
 

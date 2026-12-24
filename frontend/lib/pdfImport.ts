@@ -1,3 +1,4 @@
+import { basePath } from '@/lib/siteMode';
 import type { PDFPageProxy } from 'pdfjs-dist';
 
 import { createPdfOcr, recognizePage } from './pdfOcr';
@@ -32,7 +33,7 @@ export async function preparePdf(
   mode: PdfMode,
   progress: (message: string) => void
 ): Promise<PdfDraft> {
-  const assets = new URL('/api/pdf-assets/', window.location.origin).href;
+  const assets = new URL(basePath + '/api/pdf-assets/', window.location.origin).href;
   // PDF.js와 워커를 번들러 변환 없이 같은 버전의 ES 모듈로 로드한다.
   const pdfjs: typeof import('pdfjs-dist') = await import(
     /* webpackIgnore: true */ /* turbopackIgnore: true */ assets + 'build/pdf.min.mjs'

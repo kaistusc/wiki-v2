@@ -1,0 +1,115 @@
+.home {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.home a {
+  color: #0645ad;
+}
+.home a:hover {
+  text-decoration: underline;
+}
+.logo {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+.logo img {
+  width: 30vw;
+  height: auto;
+}
+.intro {
+  word-break: keep-all;
+}
+.intro p {
+  margin-bottom: 0.35rem;
+}
+.greeting {
+  font-size: 1.12rem;
+}
+.create {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.85rem;
+  font-size: 0.875rem;
+}
+.create input,
+.create button {
+  border: 1px solid #a2a9b1;
+  padding: 0.25rem 0.6rem;
+  border-radius: 2px;
+}
+.create input {
+  min-width: 0;
+  width: min(15rem, 55%);
+  border-color: #72777d;
+}
+.create button {
+  background: #f8f9fa;
+  font-weight: 600;
+  cursor: pointer;
+}
+.create button:hover {
+  background: #eaecf0;
+}
+.links {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+.links li {
+  margin-block: 0.2rem;
+}
+.links li::marker {
+  color: #202122;
+}
+.links strong {
+  display: inline-block;
+  min-width: 6em;
+}
+.legend,
+.actions,
+.note,
+.day time,
+.zero {
+  color: #54595d;
+}
+.legend,
+.actions {
+  font-size: 0.85rem;
+}
+.day {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+.day h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.day li {
+  padding: 0.14rem 0;
+}
+.day ul {
+  list-style: disc;
+  padding-left: 1.4rem;
+}
+.day time {
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.35rem;
+}
+.plus {
+  color: #006400;
+}
+.minus {
+  color: #b32424;
+}
+@media (max-width: 960px) {
+  .create span {
+    width: 100%;
+  }
+  .links strong {
+    min-width: 0;
+  }
+}
