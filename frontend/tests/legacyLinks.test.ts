@@ -15,6 +15,8 @@ import { parseNavbox } from '../lib/navbox';
 import { configureLinks, referenceLink } from '../lib/configureLinks';
 import { legacyWikiPath, specialPath } from '../lib/legacyWiki';
 import { readerPages } from '../lib/pageSubset';
+import { redirectTarget } from '../lib/references';
+import { sectionAnchor } from '../lib/sections';
 
 const docx = 'VOK 2019년도 하반기 사업 계획서.docx';
 const law = '학부총학생회:동아리연합회칙';
@@ -152,4 +154,48 @@ void test('옛 주소의 별칭, 영문 이름공간, 대소문자, 특수 문�
   assert.equal(to('특수:최근바뀜'), '/recent');
   assert.equal(specialPath('특수:버전'), null);
   assert.equal(to('카이위키:편집 지침'), '');
+});
+
+void test('절로 가는 넘겨주기와 번호 목록으로 옮겨진 넘겨주기를 인식한다', () => {
+  const ids = new Map(pages.map((p) => [p.title, p.id]));
+  const target = (content: string) => redirectTarget(content, ids);
+  assert.deepEqual(target('1.  넘겨주기 [[학부 총학생회장단#비상대책위원장단]]'), {
+    id: 5,
+    hash: '비상대책위원장단',
+  });
+  assert.deepEqual(target('#넘겨주기 [[wiki:9]]'), { id: 9, hash: '' });
+  assert.deepEqual(target('#넘겨주기 [[wiki:5#임기|단]]'), { id: 5, hash: '임기' });
+  assert.deepEqual(target('#넘겨주기 [[missing:학생회칙]]'), { id: 6, hash: '' });
+  assert.deepEqual(target('1.  넘겨주기 [[KAIST 학부 총학생회 학생문화공간위원회]]'), {
+    id: undefined,
+    hash: '',
+  });
+  assert.equal(target('1.  넘겨주기 [[학생회칙]]\n2.  다음 항목'), null);
+  assert.equal(target('일반 본문\n#넘겨주기 [[wiki:9]]'), null);
+});
+
+void test('옛 절 이름을 새 제목 id에 맞춘다', () => {
+  const approval = 'kai-인준안건3_학생복지위원회_위원장단_인준';
+  const converted = [
+    { id: 'kai-비상대책위원장단', text: '비상대책위원장단' },
+    { id: approval, text: '인준안건3 학생복지위원회 위원장단 인준' },
+    { id: 'kai-제5조(회원의_징계)', text: '제5조(회원의 징계)' },
+  ];
+  assert.equal(sectionAnchor('비상대책위원장단', converted), 'kai-비상대책위원장단');
+  assert.equal(
+    sectionAnchor(encodeURIComponent('제5조(회원의_징계)'), converted),
+    'kai-제5조(회원의_징계)'
+  );
+  const old =
+    '.EC.9D.B8.EC.A4.80.EC.95.88.EA.B1.B43_.ED.95.99.EC.83.9D.EB.B3.B5.EC.A7.80.EC.9C.84.EC.9B.90.ED.9A.8C_.EC.9C.84.EC.9B.90.EC.9E.A5.EB.8B.A8_.EC.9D.B8.EC.A4.80';
+  assert.equal(sectionAnchor(old, converted), approval);
+  for (const hash of ['총학생회장', 'fn1', '%'])
+    assert.equal(sectionAnchor(hash, converted), undefined);
+  const markdown = [
+    { id: 'h-1', text: '¶ 심의안건1 격려금' },
+    { id: 'h-2', text: '¶ 소집' },
+    { id: 'h-3', text: '¶ 소집' },
+  ];
+  assert.equal(sectionAnchor('kai-심의안건1_격려금', markdown), 'h-1');
+  assert.equal(sectionAnchor('소집_2', markdown), 'h-3');
 });

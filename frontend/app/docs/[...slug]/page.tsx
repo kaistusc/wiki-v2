@@ -3,7 +3,7 @@ import { previewLinks } from '@/lib/preview-links';
 import { redirect } from 'next/navigation';
 
 import { importedFileId } from '@/lib/files';
-import { redirectId } from '@/lib/references';
+import { redirectTarget } from '@/lib/references';
 import { pageAccess } from '@/lib/pageAccess';
 import { templateActions, withTemplateActions } from '@/lib/templateActions';
 import Link from '@/components/WikiLink';
@@ -123,29 +123,34 @@ export default async function DocsPage({
   }
   const alias = allPages.find((p) => p.id === Number(from));
   let notice = '';
-  if (!mode && follow !== 'no' && redirectId(page.content) !== null) {
+  const titles = new Map(allPages.map((p) => [p.title.normalize(), p.id]));
+  let next = !mode && follow !== 'no' ? redirectTarget(page.content, titles) : null;
+  if (next) {
     const seen = new Set<number>([page.id]);
-    let next = redirectId(page.content);
+    let hash = '';
     let destination;
-    while (next !== null) {
-      destination = allPages.find((p) => p.id === next);
-      if (!destination || seen.has(next) || seen.size >= 12) {
+    while (next) {
+      const { id } = next;
+      destination = allPages.find((p) => p.id === id);
+      if (!destination || seen.has(destination.id) || seen.size >= 12) {
         notice = destination
           ? '넘겨주기가 순환하거나 너무 깁니다.'
           : '넘겨줄 문서를 찾을 수 없습니다.';
         break;
       }
-      seen.add(next);
+      seen.add(destination.id);
+      hash = next.hash;
       const target = await getWikiPage(destination.path);
       if (!target) {
         notice = '넘겨줄 문서를 찾을 수 없습니다.';
         break;
       }
-      next = redirectId(target.content);
+      next = redirectTarget(target.content, titles);
     }
     if (!notice && destination) {
       const targetPath = destination.path.split('/').map(encodeURIComponent).join('/');
-      redirect('/docs/' + targetPath + '?from=' + page.id);
+      const anchor = hash && '#' + encodeURIComponent(hash);
+      redirect('/docs/' + targetPath + '?from=' + page.id + anchor);
     }
   }
   async function actions(name: string, target: string, visual: boolean) {
