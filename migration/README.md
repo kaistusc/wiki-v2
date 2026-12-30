@@ -134,7 +134,7 @@ SELECT id,queued,failed FROM mw_pending ORDER BY queued;
 
 ## 틀 보기 및 파일 링크
 
-새 환경에서는 live-init.sh로 live.php와 country.php를 함께 복사한 다음,
+새 환경에서는 live-init.sh로 live.php, country.php, tags.php를 함께 복사한 다음,
 작업자가 실행 중일 때 아래 쿼리로 남은 틀을 등록한다.
 
 ```bash

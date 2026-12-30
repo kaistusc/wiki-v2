@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 docker cp country.php kai-format:/tmp/kai/country.php
+docker cp tags.php kai-format:/tmp/kai/tags.php
 docker cp live.php kai-format:/tmp/kai/live.php
 {
 cat <<'SQL'
