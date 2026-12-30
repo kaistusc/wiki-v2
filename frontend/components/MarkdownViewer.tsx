@@ -40,6 +40,8 @@ export default function MarkdownViewer({ content, pages, editSections, version }
     const links: HTMLAnchorElement[] = [];
     let cursor = 0;
     for (const h of root.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      // 끼워 넣은 안건의 제목은 이 문서의 문단이 아니다.
+      if (h.closest('.wiki-agenda')) continue;
       const label = h.textContent?.replace(/¶/g, '').trim();
       const i = editSections.findIndex(
         (s, index) => index >= cursor && s.level === Number(h.tagName[1]) && s.title === label

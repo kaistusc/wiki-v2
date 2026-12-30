@@ -1,7 +1,10 @@
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 
+import { agendaSlot, isAgendaForm } from './agenda';
 import { dynamicList } from './dynamicList';
+import { escapeHtml } from './escapeHtml';
 import { parseNavbox } from './navbox';
+import { slugify } from './parseMarkdown';
 import { withTemplateActions } from './templateActions';
 import { templateCalls, templateTitle, type TemplatePage } from './templateSyntax';
 import { readDesign, readValues, renderDesign } from './visualTemplate';
@@ -19,8 +22,15 @@ export async function injectTemplates(
   const paths = new Map(
     pages.filter((p) => p.title.startsWith('틀:')).map((p) => [templateTitle(p.title), p.path])
   );
+  const host = pages.find((p) => p.path === context);
   const cache = new Map<string, ReturnType<typeof load>>();
   let remaining = 200;
+
+  async function loadAgenda(path: string) {
+    const child = await load(path);
+    if (!child || child.render.startsWith('<div class="kai-import">')) return child;
+    return { render: await injectTemplates(child.render, pages, load, undefined, path) };
+  }
 
   // Work on text nodes only. Arguments cannot change HTML attributes or create tags.
   async function expand(
@@ -63,6 +73,26 @@ export async function injectTemplates(
         const start = text.indexOf(match.raw, cursor);
         children.push({ ...node, value: substitute(text.slice(cursor, start)) });
         cursor = start + match.raw.length;
+        // 안건 칸은 저장된 틀보다 먼저 처리한다. 문서 위치를 모르면 저장된 틀을 쓴다.
+        const form = match.title.slice('틀:'.length);
+        const name = match.args.get('1');
+        if (host && name && isAgendaForm(form)) {
+          const slot = await agendaSlot(host, name, form, pages, loadAgenda);
+          if (slot) {
+            const proposer = match.args.get('안건발의자') ?? match.args.get('발의자');
+            const section =
+              '<section class="wiki-agenda"><h1 id="' +
+              escapeHtml(slugify(name)) +
+              '">' +
+              escapeHtml([name, match.args.get('2')].filter(Boolean).join(' ')) +
+              '</h1>' +
+              (proposer ? '<p><strong>안건 발의자</strong> ' + escapeHtml(proposer) + '</p>' : '') +
+              slot +
+              '</section>';
+            children.push(...parseFragment(section).childNodes);
+            continue;
+          }
+        }
         const path = paths.get(match.title);
         if (!path) {
           const list = dynamicList(match.title, match.args, pages, context);

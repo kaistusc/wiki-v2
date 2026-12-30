@@ -4,6 +4,7 @@ import test from 'node:test';
 import { agendaBody, fillInputboxes } from '../lib/agenda';
 import { findDocumentConflict } from '../lib/documentConflict';
 import { childSlug } from '../lib/parseMarkdown';
+import { injectTemplates } from '../lib/templateRenderer';
 
 const host = {
   title: '학부총학생회:2019 제4차 중앙운영위원회/안건지',
@@ -72,4 +73,28 @@ void test('양식은 정해진 이름만 쓰고 날짜는 한국 시간이다', 
     /작성일\*\* 2026\.12\.31\n/
   );
   assert.equal(agendaBody('constructor'), undefined);
+});
+
+void test('새 안건지의 안건 칸은 버튼이나 내용이 된다', async () => {
+  const template = { title: '틀:안건 칸', path: '틀:안건-칸' };
+  const load = async (path: string) => ({
+    render: path === child.path ? '<h2 id="배경">배경</h2>' : '예전 틀',
+  });
+  const pages = [host, template, child];
+  const html = await injectTemplates(
+    '<p>{{안건 칸|심의안건1|예산안}}</p><p>{{안건 칸|심의안건2|a &lt;b&gt;|발의자=회장}}</p>',
+    pages,
+    load,
+    undefined,
+    host.path
+  );
+  assert.match(html, /<h1 id="심의안건1">심의안건1 예산안<\/h1><h2 id="심의안건1-배경">/);
+  assert.match(html, /심의안건2 a &lt;b&gt;<\/h1><p><strong>안건 발의자<\/strong> 회장<\/p>/);
+  assert.match(html, />심의안건2 작성하기</);
+  assert.doesNotMatch(html, /예전 틀|<p><section/);
+  // 문서 위치를 모르는 틀 미리보기는 지금과 같다.
+  assert.equal(
+    await injectTemplates('<p>{{안건 칸|심의안건1}}</p>', pages, load),
+    '<p>예전 틀</p>'
+  );
 });
