@@ -33,6 +33,7 @@ export default function DocumentPicker({
       search.current?.focus();
     }
   }
+  const titles = new Map(pages.map((p) => [p.title, p]));
   const { matches, missing } = documentMatches(pages, q, composing);
   return (
     <dialog
@@ -78,7 +79,7 @@ export default function DocumentPicker({
                 p.title.startsWith('분류:') ||
                   pages.some((other) => other.path !== p.path && other.title === p.title)
                   ? documentLink(p.title, label, p.path)
-                  : wikiReference(p.title, label)
+                  : wikiReference(p.title, label, titles)
               )
             }
           >
@@ -99,7 +100,7 @@ export default function DocumentPicker({
           <button
             type="button"
             className="block w-full p-2 text-left text-[#ba0000] hover:bg-red-50"
-            onClick={() => select(wikiReference(missing, label))}
+            onClick={() => select(wikiReference(missing, label, titles))}
           >
             <span className="flex gap-1">
               <strong className="truncate">{missing}</strong>

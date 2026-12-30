@@ -33,10 +33,11 @@ export function parseNavbox(
       : s.replace(/\[\[([^\]\n]+)\]\]/g, (_, token: string) => {
           const saved = /^(wiki|missing):([^|]+)(?:\|(.*))?$/.exec(token);
           if (saved) {
-            const page = saved[1] === 'wiki' ? byId.get(Number(saved[2])) : undefined;
+            const [id, ...rest] = saved[2].split('#');
+            const page = saved[1] === 'wiki' ? byId.get(Number(id)) : undefined;
             const title =
               page?.title ?? (saved[1] === 'wiki' ? saved[3] || '존재하지 않는 문서' : saved[2]);
-            return documentLink(title, saved[3] ?? '', page?.path);
+            return documentLink(title, saved[3] ?? '', page?.path, rest.join('#'));
           }
           const { title, label } = parseReference(token);
           return documentLink(title, label);
