@@ -18,8 +18,16 @@ function convert(input,paths,files){
       const a=Object.fromEntries(n.attrs.map(x=>[x.name,x.value]))
       if(/(?:^| )(?:mw-editsection|navbar|mw-empty-elt|toc|mw-collapsible-toggle)(?: |$)/.test(a.class||''))return []
       // ponytail: 업로드 안 된 SVG(공용 아이콘)만 숨긴다. PNG·JPG 예시 그림은 빨간 링크로 남음.
-      const missingSvg=a.typeof?.includes('mw:Error')&&asText(n).trim().match(/^(?:파일|File):(.*\.svg)$/i)
-      if(missingSvg&&!files.has(key(missingSvg[1])))return []
+      if(a.typeof?.includes('mw:Error')&&a.typeof.includes('mw:File')){
+        // 설명이나 alt가 있으면 안쪽 글자는 파일 이름이 아니라서 <a title>을 먼저 본다
+        const title=n.childNodes.find(x=>x.tagName==='a')?.attrs.find(x=>x.name==='title')?.value
+        const svg=(title??asText(n)).trim().match(/^(?:파일|File):(.*\.svg)$/i)
+        if(svg&&!files.has(key(svg[1]))){
+          const caption=/mw:File\/(?:Thumb|Frame)(?: |$)/.test(a.typeof)&&n.childNodes.find(x=>x.tagName==='figcaption'&&asText(x).trim())
+          if(!caption)return []
+          n.childNodes=[caption]
+        }
+      }
       n.attrs=[]
       function put(name,value){n.attrs.push({name,value})}
       const cls=(a.class||'').split(/\s+/).filter(c=>classes.has(c))

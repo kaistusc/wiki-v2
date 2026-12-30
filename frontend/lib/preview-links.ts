@@ -51,8 +51,9 @@ export async function previewLinks(html: string, title: string, pages: PageInfo[
     title.startsWith('파일:') && matchFile
       ? '<p><a href="/files/' + matchFile.id + '">파일 정보 및 다운로드</a></p>'
       : '';
-  const doc = parseFragment(joinFileReferences(html));
+  const doc = parseFragment(html);
   function visit(parent: DefaultTreeAdapterMap['parentNode']) {
+    joinFileReferences(parent);
     parent.childNodes = parent.childNodes.flatMap((node): DefaultTreeAdapterMap['childNode'][] => {
       if (
         'tagName' in node &&

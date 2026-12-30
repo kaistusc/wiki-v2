@@ -1,30 +1,56 @@
+import type { DefaultTreeAdapterMap } from 'parse5';
+
 import { escapeHtml } from './escapeHtml';
 
-// linkify가 매개변수 속 주소를 <a>로 만들면 [[파일:…]]이 여러 글자 노드로 갈라진다.
-export const joinFileReferences = (html: string) =>
-  html.replace(/\[\[(?:파일|File|Image):(?:[^\[\]<]|<a [^<>]*>[^<]*<\/a>)*\]\]/gi, (s) =>
-    s.replace(/<\/?a\b[^>]*>/g, '')
-  );
+const openReference = /\[\[(?:파일|File|Image):[^\[\]]*$/i;
 
-const kinds: Record<string, string> = {
-  섬네일: 'thumb',
-  thumb: 'thumb',
-  thumbnail: 'thumb',
-  프레임: 'frame',
-  frame: 'frame',
-  프레임없음: 'frameless',
-  frameless: 'frameless',
-};
-const positions: Record<string, string> = {
-  오른쪽: 'right',
-  right: 'right',
-  왼쪽: 'left',
-  left: 'left',
-  가운데: 'center',
-  center: 'center',
-  없음: 'none',
-  none: 'none',
-};
+// linkify가 매개변수 속 주소를 <a>로 만들면 [[파일:…]]이 여러 노드로 갈라진다.
+// 해석한 노드의 글자만 이어 붙인다. HTML 문자열을 고치면 속성 값이 태그 밖으로 나올 수 있다.
+export function joinFileReferences(parent: DefaultTreeAdapterMap['parentNode']) {
+  const nodes = parent.childNodes;
+  for (let i = 0; i < nodes.length; i++) {
+    const first = nodes[i];
+    if (!('value' in first)) continue;
+    let value = first.value;
+    let end = i + 1;
+    for (; openReference.test(value) && end < nodes.length; end++) {
+      const node = nodes[end];
+      if ('value' in node) value += node.value;
+      else if (node.nodeName === 'a' && 'childNodes' in node) {
+        if (!node.childNodes.every((child) => 'value' in child)) break;
+        value += node.childNodes.map((child) => ('value' in child ? child.value : '')).join('');
+      } else break;
+    }
+    if (value.includes(']]', first.value.length) && !openReference.test(value)) {
+      first.value = value;
+      nodes.splice(i + 1, end - i - 1);
+    }
+  }
+}
+
+const kinds = new Map(
+  Object.entries({
+    섬네일: 'thumb',
+    thumb: 'thumb',
+    thumbnail: 'thumb',
+    프레임: 'frame',
+    frame: 'frame',
+    프레임없음: 'frameless',
+    frameless: 'frameless',
+  })
+);
+const positions = new Map(
+  Object.entries({
+    오른쪽: 'right',
+    right: 'right',
+    왼쪽: 'left',
+    left: 'left',
+    가운데: 'center',
+    center: 'center',
+    없음: 'none',
+    none: 'none',
+  })
+);
 
 // ponytail: 주소 끝의 괄호와 문장부호는 링크에서 뺀다. 괄호로 끝나는 주소는 잘린다.
 const caption = (text: string) =>
@@ -49,8 +75,9 @@ export function wikiImage(
   for (const param of params.map((p) => p.trim())) {
     const size = param.match(/^(\d*)(?:x(\d+))?\s*(?:px|픽셀)$/);
     const altText = param.match(/^(?:대체글|alt)\s*=(.*)$/i);
-    if (kinds[param.toLowerCase()]) kind = kinds[param.toLowerCase()];
-    else if (positions[param.toLowerCase()]) position = positions[param.toLowerCase()];
+    const word = param.toLowerCase();
+    if (kinds.has(word)) kind = kinds.get(word)!;
+    else if (positions.has(word)) position = positions.get(word)!;
     else if (size) {
       width = Number(size[1]);
       height = Number(size[2] || 0);

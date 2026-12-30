@@ -28,3 +28,11 @@ assert.match(convert(missing('그림.jpg'),new Map(),new Map()).html,/write\?tit
 assert.match(convert('<a href="/index.php?title=%ED%8C%8C%EC%9D%BC:X.svg" class="new">파일:X.svg</a>',new Map(),new Map()).html,/X\.svg/)
 const own=new Map([['로고.svg',{id:'1',url:'/uploads/mw/1.svg',type:'image/svg+xml'}]])
 assert.match(convert(missing('로고.svg'),new Map(),own).html,/files\/1/)
+// 실제 MediaWiki 출력: 설명이나 alt가 있으면 안쪽 글자는 파일 이름이 아니고 <a title>만 파일 이름이다
+const broken=(name,text)=>`<a href="/wiki/x" title="파일:${name}"><span class="mw-file-element mw-broken-media">${text}</span></a>`
+for(const [name,text] of [['Flag of Europe.svg','유럽 연합 기'],['Lua-logo-nolabel.svg','루아 로고']])
+  assert.equal(convert(`<p><span typeof="mw:Error mw:File">${broken(name,text)}</span></p>`,new Map(),new Map()).html,'<div class="kai-import"><p></p></div>')
+const captioned=convert(`<figure typeof="mw:Error mw:File/Thumb">${broken('x.svg','파일:x.svg')}<figcaption>남는 설명</figcaption></figure>`,new Map(),new Map()).html
+assert.match(captioned,/<figcaption class="wiki-image-caption">남는 설명/)
+assert.doesNotMatch(captioned,/x\.svg/)
+assert.equal(convert(`<figure typeof="mw:Error mw:File/Thumb">${broken('x.svg','대체글')}<figcaption></figcaption></figure>`,new Map(),new Map()).html,'<div class="kai-import"></div>')
