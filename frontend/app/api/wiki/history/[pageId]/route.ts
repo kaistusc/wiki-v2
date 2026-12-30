@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 
 import { categoryHistory } from '@/lib/categoryHistory';
-import { getWikiPageHistory } from '@/lib/wiki';
+import { canReadPage } from '@/lib/pageAccess';
+import { readHistory } from '@/lib/pageStore';
 
 type RouteContext = {
   params: Promise<{
@@ -18,13 +19,17 @@ export async function GET(_req: Request, { params }: RouteContext) {
       return NextResponse.json({ message: 'Invalid pageId' }, { status: 400 });
     }
 
-    const history = await getWikiPageHistory(parsedPageId);
+    if (!(await canReadPage(parsedPageId))) {
+      return NextResponse.json({ message: 'Page not found' }, { status: 404 });
+    }
+
+    const trail = await readHistory(parsedPageId);
 
     const categoryChanges = await categoryHistory(parsedPageId);
     return NextResponse.json({
-      ...history,
+      trail,
       categoryChanges,
-      total: history.total + categoryChanges.length,
+      total: trail.length + categoryChanges.length,
     });
   } catch (error) {
     console.error('Failed to fetch wiki history:', error);

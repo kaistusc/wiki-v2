@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
-import { getPageContentById } from '@/lib/wiki';
+import { canReadPage } from '@/lib/pageAccess';
+import { readPage } from '@/lib/pageStore';
 
 type RouteContext = {
   params: Promise<{
@@ -17,8 +18,7 @@ export async function GET(_req: Request, { params }: RouteContext) {
       return NextResponse.json({ message: 'Invalid pageId' }, { status: 400 });
     }
 
-    const res = await getPageContentById(parsedPageId);
-    const page = res?.data?.pages?.single;
+    const page = (await canReadPage(parsedPageId)) ? await readPage(parsedPageId) : undefined;
 
     if (!page) {
       return NextResponse.json({ message: 'Page not found' }, { status: 404 });
@@ -31,7 +31,6 @@ export async function GET(_req: Request, { params }: RouteContext) {
     return NextResponse.json(
       {
         message: 'Failed to fetch current wiki page',
-        detail: error instanceof Error ? error.message : String(error),
       },
       { status: 500 }
     );

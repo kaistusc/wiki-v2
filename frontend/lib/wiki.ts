@@ -24,7 +24,8 @@ import {
   type Organization,
 } from './organization';
 import { findDocumentConflict } from './documentConflict';
-import { pageAccess, isAdmin } from './pageAccess';
+import { pageAccess, isAdmin, canReadPage } from './pageAccess';
+import { publicPage, readHistory, readPage, readVersion } from './pageStore';
 import { pool } from './db';
 import { formatDeleteTimestamp } from './time';
 import { extractDescription, slugify } from './parseMarkdown';
@@ -91,38 +92,15 @@ function getUtf8ByteLength(value: string | null | undefined) {
 }
 
 export async function getWikiPage(path: string, locale = 'en') {
-  let page;
-  if (devMode) {
-    const { rows } = await pool.query(
-      `
-    SELECT p.id,p.title,p.content,p.render,p."updatedAt" FROM pages p
-    WHERE p.path=$1 AND p."localeCode"=$2 AND NOT p."isPrivate" AND p."isPublished"
-    AND left(p.path,10)<>'__trash__/'`,
-      [path, locale]
-    );
-    page = rows[0];
-  } else {
-    const data = await gql(
-      `
-    query ($path: String!, $locale: String!) {
-      pages {
-        singleByPath(path: $path, locale: $locale) {
-          updatedAt
-          id
-          title
-          content
-          render
-        }
-      }
-    }
-    `,
-      { path, locale },
-      { auth: 'public' }
-    );
-
-    page = data.data.pages.singleByPath;
-  }
-  if (page && pageCategory(page.title)) {
+  const { rows } = await pool.query(
+    `SELECT p.id,p.title,p.content,p.render,p."updatedAt",${publicPage} AS open FROM pages p
+    WHERE p.path=$1 AND p."localeCode"=$2 AND left(p.path,10)<>'__trash__/'`,
+    [path, locale]
+  );
+  if (!rows[0]) return;
+  const { open, ...page } = rows[0];
+  if (!open && !(await canReadPage(page.id))) return;
+  if (pageCategory(page.title)) {
     page.content = visibleBody(page.title, page.content);
     if (!page.content) page.render = '';
   }
@@ -220,26 +198,6 @@ async function getLatestWikiRevisionWithRetry(
   }
 
   return null;
-}
-
-export async function fetchAllPagesForLogs() {
-  const client = await pool.connect();
-
-  try {
-    const result = await client.query(`
-      SELECT id, title, path
-      FROM pages
-      ORDER BY "updatedAt" DESC
-    `);
-
-    return result.rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      path: row.path,
-    }));
-  } finally {
-    client.release();
-  }
 }
 
 // 메타 정보를 포함하여 변경사항을 저장
@@ -630,45 +588,9 @@ async function persistPage(
   return updateRes;
 }
 
-async function getRawWikiPageHistory(
-  pageId: number,
-  offsetPage = 0,
-  offsetSize = 50
-): Promise<{
-  total: number;
-  trail: WikiPageHistoryItem[];
-}> {
-  const res = await gql(
-    `
-    query ($id: Int!, $offsetPage: Int, $offsetSize: Int) {
-      pages {
-        history(id: $id, offsetPage: $offsetPage, offsetSize: $offsetSize) {
-          total
-          trail {
-            versionId
-            versionDate
-            authorId
-            authorName
-            actionType
-            valueBefore
-            valueAfter
-          }
-        }
-      }
-    }
-    `,
-    {
-      id: pageId,
-      offsetPage,
-      offsetSize,
-    },
-    { auth: 'public' }
-  );
-
-  return {
-    total: res?.data?.pages?.history?.total ?? 0,
-    trail: res?.data?.pages?.history?.trail ?? [],
-  };
+async function getRawWikiPageHistory(pageId: number, offsetPage = 0, offsetSize = 50) {
+  const trail = await readHistory(pageId, offsetSize, offsetPage * offsetSize);
+  return { total: trail.length, trail };
 }
 
 async function waitForNewWikiRevision({
@@ -964,38 +886,9 @@ async function saveRenamedPage(
   }
 }
 
-export async function getPageContentById(id: number) {
-  const res = await gql(
-    `
-    query ($id: Int!) {
-      pages {
-        single(id: $id) {
-          tags { tag }
-          id
-          title
-          path
-          content
-          render
-          createdAt
-          updatedAt
-          authorId
-          authorName
-        }
-      }
-    }
-    `,
-    { id },
-    { auth: 'public' }
-  );
-
-  if (res?.errors?.length) {
-    console.error('[getPageContentById] GraphQL errors:', res.errors);
-  }
-
-  const page = res?.data?.pages?.single;
-  if (page && pageCategory(page.title)) page.content = visibleBody(page.title, page.content);
-
-  return res;
+// Not exported: this file is 'use server' and the page may be private or trashed.
+async function getPageContentById(id: number) {
+  return { data: { pages: { single: await readPage(id) } } };
 }
 
 export async function deleteWikiPage(pageId: number) {
@@ -1140,6 +1033,7 @@ export type WikiPageVersion = {
   action: string;
   createdAt: string;
   versionDate: string;
+  nextHistoryId: number | null;
 };
 
 export type WikiPageHistory = {
@@ -1147,332 +1041,6 @@ export type WikiPageHistory = {
   total: number;
   trail: WikiPageHistoryItem[];
 };
-
-export type WikiEditLogItem = {
-  pageId: number;
-  versionId: number;
-  authorId: number | null;
-  authorName: string | null;
-  editMessage: string | null;
-  isMinor: boolean;
-  byteSize: number | null;
-  byteDiff: number | null;
-  createdAt: string;
-};
-
-export type WikiEditLogsResult = {
-  logs: WikiEditLogItem[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  };
-};
-
-export async function getWikiEditLogs(
-  page: number,
-  limit: number,
-  filters?: {
-    author?: string;
-    target?: string;
-    type?: string;
-    from?: string;
-    to?: string;
-  }
-) {
-  const allPages = await fetchAllPagesForLogs();
-
-  const histories = await Promise.all(
-    allPages.map(async (wikiPage) => {
-      try {
-        const history = await getWikiPageHistory(wikiPage.id);
-
-        return history.trail.map((item) => {
-          const computedType = getEditLogActionType({
-            versionId: item.versionId,
-            actionType: item.actionType ?? null,
-            valueBefore: item.valueBefore ?? null,
-            valueAfter: item.valueAfter ?? null,
-            editMessage: item.editMessage ?? null,
-          });
-
-          return {
-            pageId: wikiPage.id,
-            pageTitle: wikiPage.title,
-            pagePath: wikiPage.path,
-
-            versionId: item.versionId,
-            authorId: item.authorId,
-            authorName: item.displayAuthorName ?? item.authorName,
-            editMessage: item.editMessage ?? null,
-            isMinor: item.isMinor ?? false,
-            byteSize: item.byteSize ?? null,
-            byteDiff: item.byteDiff ?? null,
-            createdAt: item.displayDate ?? item.versionDate,
-
-            // 프론트가 보는 actionType을 보정된 값으로 반환
-            actionType: computedType,
-
-            // 원본 Wiki.js actionType도 필요하면 확인 가능
-            rawActionType: item.actionType ?? null,
-
-            valueBefore: item.valueBefore ?? null,
-            valueAfter: item.valueAfter ?? null,
-
-            computedType,
-          };
-        });
-      } catch (error) {
-        return [];
-      }
-    })
-  );
-
-  let logs = histories.flat();
-
-  logs = logs.filter((log) => {
-    if (filters?.author) {
-      const author = log.authorName ?? '';
-
-      if (!author.toLowerCase().includes(filters.author.toLowerCase())) {
-        return false;
-      }
-    }
-
-    if (filters?.target) {
-      const title = log.pageTitle ?? '';
-      const path = log.pagePath ?? '';
-      const keyword = filters.target.toLowerCase();
-
-      if (!title.toLowerCase().includes(keyword) && !path.toLowerCase().includes(keyword)) {
-        return false;
-      }
-    }
-
-    if (filters?.type) {
-      if (log.actionType !== filters.type) {
-        return false;
-      }
-    }
-
-    if (filters?.from) {
-      const fromDate = new Date(filters.from);
-      const createdAt = new Date(log.createdAt);
-
-      if (createdAt < fromDate) {
-        return false;
-      }
-    }
-
-    if (filters?.to) {
-      const toDate = new Date(filters.to);
-      toDate.setDate(toDate.getDate() + 1);
-
-      const createdAt = new Date(log.createdAt);
-
-      if (createdAt >= toDate) {
-        return false;
-      }
-    }
-
-    return true;
-  });
-
-  logs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-  const total = logs.length;
-  const start = (page - 1) * limit;
-  const paginatedLogs = logs.slice(start, start + limit);
-
-  return {
-    logs: paginatedLogs,
-    pagination: {
-      page,
-      limit,
-      total,
-      totalPages: Math.ceil(total / limit),
-    },
-  };
-}
-
-function isTrashPath(path: string | null | undefined) {
-  return Boolean(path?.startsWith('__trash__/'));
-}
-
-function getEditLogActionType(log: {
-  versionId: number;
-  actionType: string | null;
-  valueBefore: string | null;
-  valueAfter: string | null;
-  editMessage?: string | null;
-}) {
-  if (log.editMessage === '문서 삭제') {
-    return 'delete';
-  }
-
-  if (log.editMessage === '문서 복구') {
-    return 'restore';
-  }
-
-  if (log.actionType === 'move' || log.actionType === 'moved') {
-    const wasTrash = isTrashPath(log.valueBefore);
-    const isTrash = isTrashPath(log.valueAfter);
-
-    if (!wasTrash && isTrash) {
-      return 'delete';
-    }
-
-    if (wasTrash && !isTrash) {
-      return 'restore';
-    }
-
-    return 'move';
-  }
-
-  if (log.actionType === 'initial' || log.versionId === 1) {
-    return 'create';
-  }
-
-  if (log.actionType === 'deleted') {
-    return 'delete';
-  }
-
-  if (log.actionType === 'restored') {
-    return 'restore';
-  }
-
-  return 'edit';
-}
-
-async function getCurrentWikiPageAuthor(pageId: number): Promise<{
-  authorId: number | null;
-  authorName: string | null;
-}> {
-  const res = await gql(
-    `
-    query ($id: Int!) {
-      pages {
-        single(id: $id) {
-          id
-          authorId
-          authorName
-        }
-      }
-    }
-    `,
-    { id: pageId },
-    { auth: 'public' }
-  );
-
-  if (res?.errors?.length) {
-    console.error('[getCurrentWikiPageAuthor] GraphQL errors:', res.errors);
-  }
-
-  const page = res?.data?.pages?.single;
-
-  return {
-    authorId: page?.authorId ?? null,
-    authorName: page?.authorName ?? null,
-  };
-}
-
-export async function getWikiPageHistory(
-  pageId: number,
-  offsetPage = 0,
-  offsetSize = 50
-): Promise<{
-  total: number;
-  trail: WikiPageHistoryItem[];
-}> {
-  const rawHistory = await getRawWikiPageHistory(pageId, offsetPage, offsetSize);
-
-  const metas = await getWikiRevisionMetas(pageId);
-  const currentAuthor = await getCurrentWikiPageAuthor(pageId);
-
-  const metaByVersionId = new Map(metas.map((meta) => [meta.versionId, meta]));
-
-  const rawTrail = rawHistory.trail;
-
-  // 마지막 author는 버리고, current page의 최신 author를 앞에 붙인다.
-  const shiftedAuthors = [
-    {
-      authorId: currentAuthor.authorId,
-      authorName: currentAuthor.authorName,
-    },
-    ...rawTrail.slice(0, -1).map((item) => ({
-      authorId: item.authorId ?? null,
-      authorName: item.authorName ?? null,
-    })),
-  ];
-
-  const mergedTrail = rawTrail.map((item, index) => {
-    const meta = metaByVersionId.get(item.versionId);
-    const displayAuthor = shiftedAuthors[index];
-
-    return {
-      ...item,
-
-      editMessage: meta?.editMessage ?? null,
-      isMinor: meta?.isMinor ?? false,
-
-      byteSize: meta?.byteSize ?? null,
-      byteDiff: meta?.byteDiff ?? null,
-      displayDate: meta?.createdAt ?? item.versionDate,
-
-      displayAuthorId: displayAuthor?.authorId ?? item.authorId ?? null,
-      displayAuthorName: displayAuthor?.authorName ?? item.authorName ?? 'Unknown',
-    };
-  });
-
-  return {
-    total: mergedTrail.length,
-    trail: mergedTrail,
-  };
-}
-
-export async function getWikiPageVersion(
-  pageId: number,
-  versionId: number
-): Promise<WikiPageVersion | null> {
-  const res = await gql(
-    `
-    query ($pageId: Int!, $versionId: Int!) {
-      pages {
-        version(pageId: $pageId, versionId: $versionId) {
-          versionId
-          pageId
-          title
-          description
-          path
-          locale
-          content
-          contentType
-          editor
-          tags
-          isPrivate
-          isPublished
-          authorId
-          authorName
-          action
-          createdAt
-          versionDate
-        }
-      }
-    }
-    `,
-    {
-      pageId,
-      versionId,
-    },
-    { auth: 'public' }
-  );
-
-  const version = res?.data?.pages?.version;
-  if (version && pageCategory(version.title))
-    version.content = visibleBody(version.title, version.content);
-  return version ?? null;
-}
 
 export async function checkPageWasDeleted(targetPath: string): Promise<boolean> {
   const res = await gql(`
@@ -1652,6 +1220,7 @@ async function changeMembershipLocked(id: number, path: string, add: string[], r
 export async function readPublishedRevision(pageId: number, versionId: number) {
   if (![pageId, versionId].every((n) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647))
     return null;
+  if (!(await canReadPage(pageId))) return null;
   const current = (await getPageContentById(pageId)).data?.pages?.single;
   if (!current || current.path.startsWith('__trash__/')) return null;
   const { rows } = await pool.query(
@@ -1663,13 +1232,8 @@ export async function readPublishedRevision(pageId: number, versionId: number) {
   );
   const row = rows[0];
   if (!row) return null;
-  const snapshot = row.next ? await getWikiPageVersion(pageId, row.next) : current;
-  if (
-    !snapshot ||
-    (row.next && snapshot.pageId !== pageId) ||
-    snapshot.path.startsWith('__trash__/')
-  )
-    return null;
+  const snapshot = row.next ? await readVersion(pageId, row.next) : current;
+  if (!snapshot || snapshot.path.startsWith('__trash__/')) return null;
   return {
     title: String(snapshot.title),
     content: String(snapshot.content),
