@@ -3,6 +3,7 @@ import { previewLinks } from '@/lib/preview-links';
 import { redirect } from 'next/navigation';
 
 import { importedFileId } from '@/lib/files';
+import { fillInputboxes } from '@/lib/agenda';
 import { redirectId } from '@/lib/references';
 import { pageAccess } from '@/lib/pageAccess';
 import { templateActions, withTemplateActions } from '@/lib/templateActions';
@@ -158,9 +159,19 @@ export default async function DocsPage({
   const design = page.title.startsWith('틀:')
     ? (readDesign(page.content) ?? parseNavbox(page.content, allPages).design)
     : undefined;
+  // 옮겨 온 안건지의 <inputbox>에 끼워 넣을 하위 문서. 새로 쓴 문서라면 틀까지 펼친다.
+  async function loadChild(target: string) {
+    const child = await getWikiPage(target);
+    if (!child || child.render?.startsWith('<div class="kai-import">')) return child;
+    return {
+      render: await injectTemplates(child.render, allPages, getWikiPage, undefined, target),
+    };
+  }
   const rendered =
     live && page.render?.startsWith('<div class="kai-import">')
-      ? page.render
+      ? page.render.includes('&lt;inputbox&gt;')
+        ? await fillInputboxes(page.render, { title: page.title, path }, allPages, loadChild)
+        : page.render
       : await injectTemplates(
           design ? renderDesign(design, {}, 'sample', true) : page.render,
           allPages,

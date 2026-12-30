@@ -1,0 +1,116 @@
+import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
+
+import { escapeHtml } from './escapeHtml';
+import { childSlug, slugify } from './parseMarkdown';
+import type { TemplatePage } from './templateSyntax';
+
+const projects = '### 사업1\n\n### 사업2\n\n';
+const writer = (reason: string) =>
+  '- **안건지작성자** 직책 이름\n- **안건상정근거** ' + reason + '\n\n';
+const submitter = [
+  '- **안건제출자** 소속 직책 이름',
+  '- **안건제출근거** 정기보고',
+  '- **안건작성자** 소속 직책 이름',
+  '- **안건상정근거** 규정 이름과 조항\n\n',
+].join('\n');
+
+const forms: Record<string, string> = {
+  '안건 칸': submitter + '## 배경\n\n## 논의 요청\n\n## 의결문안\n',
+  '정기보고 안건 칸': submitter + '## 정기보고\n\n' + projects + '## 의결문안\n',
+  '예결산 심의 안건 칸':
+    writer('학생회칙의 사전심의 조항') +
+    ['(20YY년도) (0분기) 사업계획서', '예산안', '사업보고서', '결산']
+      .map((title) => '## ' + title + '\n\n파일: \n')
+      .join('\n'),
+  '전학대회 보고 및 결산 안건 칸': writer('정기보고') + '## 운영보고\n\n' + projects + '## 결산\n',
+  '전문기구 업무 보고 안건 칸':
+    writer('학생회칙의 업무 보고 조항') +
+    '## 기구 구성 현황\n\n## 예산안 및 결산\n\n## 사무실 및 시설물 보유 현황\n\n' +
+    '## 사업내역 및 사업계획\n\n' +
+    projects.trimEnd() +
+    '\n',
+  '특별기구 재인준 안건 칸':
+    writer('학생회칙의 재심의 조항') +
+    '## (연도) (학기) 결산\n\n## 예산안\n\n' +
+    '## 활동보고서\n\n기구장 선출 및 회원 선발에 관한 내용이 포함\n\n' +
+    '## 활동계획서\n\n## 회원명부\n\n' +
+    '## 자치규칙\n\n최근 6개월 안에 개정했으면 주요 내용을 작성\n',
+};
+
+export const isAgendaForm = (name: string) => Object.hasOwn(forms, name);
+
+export function agendaBody(name: string, now = new Date()) {
+  if (!isAgendaForm(name)) return;
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(now);
+  return '- **안건지작성일** ' + date.replaceAll('-', '.') + '\n\n' + forms[name];
+}
+
+type Load = (path: string) => Promise<{ render: string } | null>;
+
+// 하위 안건 문서가 있으면 그 내용, 없으면 작성 버튼, 만들 수 없는 이름이면 빈 문자열.
+export async function agendaSlot(
+  host: TemplatePage,
+  name: string,
+  form: string,
+  pages: TemplatePage[],
+  load: Load
+) {
+  const title = host.title + '/' + name;
+  const slug = slugify(name) && childSlug(title, host.path);
+  if (!slug || /[{}<>\/\n]/.test(name)) return '';
+  const path = host.path + '/' + slug;
+  const child = pages.find((p) => p.path === path) ?? pages.find((p) => p.title === title);
+  const page = child && (await load(child.path));
+  if (page) return prefixIds(page.render, slug + '-');
+  const href =
+    '/docs/' +
+    path.split('/').map(encodeURIComponent).join('/') +
+    '?mode=edit&form=' +
+    encodeURIComponent(form);
+  return (
+    '<p><a class="wiki-section-action" href="' +
+    escapeHtml(href) +
+    '">' +
+    escapeHtml(name) +
+    ' 작성하기</a></p>'
+  );
+}
+
+// 끼워 넣은 문서의 제목 위치가 안건지의 다른 안건과 겹치지 않게 한다.
+function prefixIds(html: string, prefix: string) {
+  const doc = parseFragment(html);
+  const visit = (node: DefaultTreeAdapterMap['parentNode']) => {
+    for (const child of node.childNodes) {
+      if (!('attrs' in child)) continue;
+      for (const attr of child.attrs) {
+        if (attr.name === 'id') attr.value = prefix + attr.value;
+        else if (attr.name === 'href' && attr.value.startsWith('#'))
+          attr.value = '#' + prefix + attr.value.slice(1);
+      }
+      visit(child);
+    }
+  };
+  visit(doc);
+  return serialize(doc);
+}
+
+// 옮겨 온 문서에 글자로 남은 <inputbox> 중 안건 작성용만 버튼이나 내용으로 바꾸고 나머지는 숨긴다.
+export async function fillInputboxes(
+  html: string,
+  host: TemplatePage,
+  pages: TemplatePage[],
+  load: Load
+) {
+  const parts = html.split(/(?:<p>)?&lt;inputbox&gt;([\s\S]*?)&lt;\/inputbox&gt;(?:\s*<\/p>)?/);
+  for (let i = 1; i < parts.length; i += 2) {
+    const field = (key: string) =>
+      parts[i].match(new RegExp('^' + key + '=(.*)$', 'm'))?.[1].trim() ?? '';
+    const title = field('default').replaceAll('&amp;', '&');
+    const form = field('preload').replace(/^틀:|\/preload$/g, '');
+    parts[i] =
+      title.startsWith(host.title + '/') && isAgendaForm(form)
+        ? await agendaSlot(host, title.slice(host.title.length + 1), form, pages, load)
+        : '';
+  }
+  return parts.join('');
+}
