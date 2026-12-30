@@ -27,6 +27,7 @@ export function parseNavbox(
   }
   if (!rows.length) return { error: '묶음과 내용을 입력하세요.' };
   const byId = new Map(pages.map((p) => [p.id, p]));
+  const titles = new Map(pages.map((p) => [p.title.normalize(), p]));
   const link = (s: string) =>
     editing
       ? s
@@ -39,7 +40,7 @@ export function parseNavbox(
               page?.title ?? (saved[1] === 'wiki' ? saved[3] || '존재하지 않는 문서' : saved[2]);
             return documentLink(title, saved[3] ?? '', page?.path, rest.join('#'));
           }
-          const { title, label } = parseReference(token);
+          const { title, label } = parseReference(token, titles);
           return documentLink(title, label);
         });
   const base = { fixed: true, required: false, hide: true };

@@ -111,12 +111,25 @@ export function wikiTitle(text: string) {
   return namespaced(text.replace(/[_\s]+/g, ' '));
 }
 
+// A title may contain # itself, so the longest name is tried first.
+function sectionSplits(raw: string) {
+  const splits = [{ name: raw, hash: '' }];
+  for (let at = raw.lastIndexOf('#'); at > 0; at = raw.lastIndexOf('#', at - 1)) {
+    const hash = raw
+      .slice(at + 1)
+      .replace(/[_\s]+/g, ' ')
+      .trim();
+    if (hash) splits.push({ name: raw.slice(0, at).trim(), hash });
+  }
+  return splits;
+}
+
 export function findTitle<T>(text: string, pages: Titles<T>) {
-  const title = wikiTitle(text);
-  const page = pages.get(text.trim().normalize('NFC')) ?? pages.get(title);
-  const at = title.indexOf('#');
-  if (page !== undefined || at < 1) return { page, hash: '' };
-  return { page: pages.get(title.slice(0, at).trim()), hash: title.slice(at + 1).trim() };
+  for (const { name, hash } of sectionSplits(text.trim().normalize('NFC'))) {
+    const page = pages.get(name) ?? pages.get(wikiTitle(name));
+    if (page !== undefined) return { page, hash };
+  }
+  return { page: undefined, hash: '' };
 }
 
 // Files and category membership keep their own markup; they are not document links.
@@ -140,8 +153,9 @@ export function parseReference(token: string, titles?: Titles) {
     split < 0 && titles && !raw.includes('#') && findTitle(raw, titles).page !== undefined;
   if (split < 0 && !whole) split = raw.indexOf(':', namespaceOf(raw).length);
   const target = (split < 0 ? raw : raw.slice(0, split)).trim().normalize('NFC');
+  const known = titles && sectionSplits(target).some(({ name }) => titles.get(name) !== undefined);
   return {
-    title: titles?.get(target) === undefined ? namespaced(target) : target,
+    title: known ? target : namespaced(target),
     label: (split < 0 ? '' : raw.slice(split + 1).trim()) || target.replace(/^:\s*/, ''),
   };
 }

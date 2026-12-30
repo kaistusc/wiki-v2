@@ -1,6 +1,7 @@
 import { devMode } from '@/lib/siteMode';
 import { pool } from './db';
 import { currentUserId, pageAccess } from './pageAccess';
+import { wikiTitle } from './documentLink';
 import { fileNames, usesFile } from './references';
 import { fetchAllPages } from './wiki';
 
@@ -90,8 +91,9 @@ export async function files(id?: string) {
     groups.get(item.root)!.push(item);
   }
   return [...groups].flatMap(([root, versions]) => {
+    const named = versions.map((v) => ({ ...v, name: wikiTitle(v.original_name) }));
     const uses = sources
-      .filter((p) => versions.some((v) => usesFile(p, v)))
+      .filter((p) => named.some((v) => usesFile(p, v)))
       .map((p) => byId.get(p.id)!);
     if (
       (!devMode || !versions.every((v) => v.url.startsWith('/uploads/'))) &&

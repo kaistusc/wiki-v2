@@ -25,14 +25,14 @@ export function fileNames(content: string) {
 // New uploads may share a name, so only files of the old wiki are matched by name.
 export function usesFile(
   page: { content: string; linked: string[]; names: Set<string> },
-  file: { id: string; url: string; original_name: string }
+  file: { id: string; url: string; original_name: string; name?: string }
 ) {
   return (
     page.content.includes(file.url) ||
     page.linked.includes(file.id) ||
     (page.names.size > 0 &&
       file.url.startsWith('/uploads/mw/') &&
-      page.names.has(wikiTitle(file.original_name)))
+      page.names.has(file.name ?? wikiTitle(file.original_name)))
   );
 }
 

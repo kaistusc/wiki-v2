@@ -25,7 +25,7 @@ export function analyzeWantedPages(allPages: { title: string; path: string; cont
         .trim()
         .replace(/^missing:/, '')
         .replace(/\\$/, '');
-      const target = wikiTitle(raw).split('#')[0].trim();
+      const target = wikiTitle(raw).replace(/#.+$/, '').trim();
       if (!notWanted.test(target) && !findTitle(raw, existingTitles).page) {
         if (!wantedLinks.has(target)) wantedLinks.set(target, []);
         if (!wantedLinks.get(target)!.includes(ref)) wantedLinks.get(target)!.push(ref);

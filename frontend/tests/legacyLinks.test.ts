@@ -11,6 +11,8 @@ import {
 } from '../lib/documentLink';
 import { editorToStorage, storageToEditor } from '../lib/wikiLinkTransform';
 import { renderWikiLinks } from '../lib/wikiLinks';
+import { markdownToHtml } from '../lib/parseMarkdown';
+import { tableKey } from '../lib/editorTable';
 import { parseNavbox } from '../lib/navbox';
 import { configureLinks, referenceLink } from '../lib/configureLinks';
 import { legacyWikiPath, specialPath } from '../lib/legacyWiki';
@@ -235,4 +237,54 @@ void test('역링크와 작성 필요 목록이 같은 제목 규칙을 쓴다',
     analyzeWantedPages(all).missingLinks.map((l) => l.name),
     ['없는 문서', '학부총학생회:감사원 규칙']
   );
+});
+
+void test('제목에 #, 밑줄, 연속 공백이 있어도 절 링크의 대상이 바뀌지 않는다', () => {
+  const all = [
+    '학생회',
+    '학생회 #1',
+    'C',
+    'C#',
+    '프로젝트: 신규',
+    'Project:신규',
+    '회의_1',
+    'a  b',
+  ].map((title, i) => ({ id: i + 1, title, path: 'p' + (i + 1) }));
+  const ids = new Map(all.map((p) => [p.id, p]));
+  const titles = new Map(all.map((p) => [p.title, p]));
+  for (const { id } of all)
+    for (const hash of ['', '#제1조', '#제1장: 총칙', '#a#b'])
+      for (const label of ['', '|글자', '|a:b']) {
+        const stored = '[[wiki:' + id + hash + label + ']]';
+        assert.equal(editorToStorage(storageToEditor(stored, ids), titles), stored);
+      }
+  assert.deepEqual(findTitle('C#', new Map([['C', 1]])), { page: undefined, hash: '' });
+  const wanted = [{ title: 'C', path: 'c', content: '[[C#]] [[C#역사]] [[D#역사]]' }];
+  assert.deepEqual(
+    analyzeWantedPages(wanted).missingLinks.map((l) => l.name),
+    ['C#', 'D']
+  );
+});
+
+void test('표 안에서 \\|로 적은 표시 이름은 저장하고 다시 열어도 칸과 대상이 같다', async () => {
+  const row = '|[[학생회칙\\|회칙]]|[[:파일:' + docx + '\\|계획서]]|[[새 문서\\|새 글]]|';
+  const table = '|가|나|다|\n|---|---|---|\n' + row;
+  const stored = editorToStorage(table, byTitle);
+  assert.ok(stored.includes('[[wiki:6\\|회칙]]'));
+  const editor = storageToEditor(stored, byId);
+  assert.equal(editorToStorage(editor, byTitle), stored);
+  assert.equal(normalizeReferences(editor, byTitle), editor);
+  const html = renderWikiLinks(await markdownToHtml(stored), byId, byTitle);
+  assert.equal(html.match(/<td>/g)?.length, 3);
+  assert.match(html, />회칙<\/a>/);
+  assert.match(html, />새 글<\/a>/);
+  assert.deepEqual(tableKey(table.split('\n'), 2, 1, 'Tab', false)?.column, row.indexOf('|[[새'));
+});
+
+void test('둘러보기 틀에 직접 적은 콜론 제목은 있는 문서로 연결한다', () => {
+  const box = parseNavbox(
+    ':::둘러보기\n제목: 표\n- 묶음\n  - [[' + pages[2].title + ']]\n:::',
+    pages
+  );
+  assert.ok(box.design!.fields.at(-1)!.body!.includes(encodeURIComponent(pages[2].title)));
 });

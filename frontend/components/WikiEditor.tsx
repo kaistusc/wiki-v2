@@ -311,7 +311,7 @@ export default function MarkdownEditor({
       const prefix = line.slice(0, start[1] - 1);
       const safe =
         input === '|' && isReferenceTableLine(line) && /\[\[[^\[\]|\\]+$/.test(prefix)
-          ? ':'
+          ? '\\|'
           : normalizeReferences(input, titles);
       if (safe === input) return;
       event.preventDefault();
