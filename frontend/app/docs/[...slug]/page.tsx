@@ -1,4 +1,3 @@
-import { devMode } from '@/lib/siteMode';
 import { previewLinks } from '@/lib/preview-links';
 import { redirect } from 'next/navigation';
 
@@ -7,7 +6,7 @@ import { redirectTarget } from '@/lib/references';
 import { pageAccess } from '@/lib/pageAccess';
 import { templateActions, withTemplateActions } from '@/lib/templateActions';
 import Link from '@/components/WikiLink';
-import { importedPage } from '@/lib/importedPage';
+import { importedMode, importedPage } from '@/lib/importedPage';
 import { pageDirectory } from '@/lib/pageDirectory';
 import { readerPages } from '@/lib/pageSubset';
 import { checkPageWasDeleted, getWikiPage } from '@/lib/wiki';
@@ -181,7 +180,7 @@ export default async function DocsPage({
   const pageWithTemplates = {
     ...page,
     wikitext: !!live,
-    render: devMode ? await previewLinks(render, page.title, allPages) : render,
+    render: importedMode() ? await previewLinks(render, page.title, allPages) : render,
   };
 
   return (

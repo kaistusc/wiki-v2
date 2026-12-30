@@ -1,5 +1,5 @@
-import { devMode } from '@/lib/siteMode';
 import { pool } from './db';
+import { importedMode } from './importedPage';
 import { currentUserId, pageAccess } from './pageAccess';
 import { wikiTitle } from './documentLink';
 import { fileNames, usesFile } from './references';
@@ -96,7 +96,7 @@ export async function files(id?: string) {
       .filter((p) => named.some((v) => usesFile(p, v)))
       .map((p) => byId.get(p.id)!);
     if (
-      (!devMode || !versions.every((v) => v.url.startsWith('/uploads/'))) &&
+      (!importedMode() || !versions.some((v) => /^\/uploads\/(?:mw|test)\//.test(v.url))) &&
       !uses.length &&
       !access.canMove &&
       (!user || !versions.some((v) => String(v.author_id) === user))

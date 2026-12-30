@@ -1,9 +1,10 @@
+import { importedMode } from '@/lib/importedPage';
 import { legacyWikiPath } from '@/lib/legacyWiki';
 import { pageDirectory } from '@/lib/pageDirectory';
 
 export async function GET(_: Request, { params }: { params: Promise<{ slug: string[] }> }) {
   const headers = { 'Cache-Control': 'private, no-store' };
-  if (process.env.WIKI_MEDIAWIKI_COMPAT === '1') {
+  if (importedMode()) {
     const { slug } = await params;
     const location = legacyWikiPath(slug.join('/'), await pageDirectory());
     if (location)
