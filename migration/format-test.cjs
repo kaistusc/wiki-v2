@@ -18,3 +18,13 @@ assert.match(figure('','mw:File/Thumb','data-width="1" data-height="1"'),/max-wi
 assert.doesNotMatch(figure('mw-default-size mw-halign-center','mw:File',''),/max-width:300px/)
 // 프레임없음의 설명은 MediaWiki에서도 보이지 않는다
 assert.doesNotMatch(figure('mw-default-size','mw:File/Frameless','data-width="180"','숨는설명'),/숨는설명|wiki-image-thumb/)
+const missing=name=>`<span typeof="mw:Error mw:File"><a href="/index.php?title=${encodeURIComponent('파일:'+name)}&amp;action=edit" class="new"><span class="mw-file-element mw-broken-media">파일:${name}</span></a></span>`
+const icons=convert('<p>'+missing('Disambig grey.svg')+' 안내</p>',new Map(),new Map()).html
+assert.doesNotMatch(icons,/Disambig/)
+assert.match(icons,/안내/)
+// link= 이 있는 아이콘은 <a> 없이 글자만 나온다
+assert.doesNotMatch(convert('<span typeof="mw:Error mw:File"><span><span class="mw-broken-media">파일:Green check.svg</span></span></span>',new Map(),new Map()).html,/Green/)
+assert.match(convert(missing('그림.jpg'),new Map(),new Map()).html,/write\?title=/)
+assert.match(convert('<a href="/index.php?title=%ED%8C%8C%EC%9D%BC:X.svg" class="new">파일:X.svg</a>',new Map(),new Map()).html,/X\.svg/)
+const own=new Map([['로고.svg',{id:'1',url:'/uploads/mw/1.svg',type:'image/svg+xml'}]])
+assert.match(convert(missing('로고.svg'),new Map(),own).html,/files\/1/)

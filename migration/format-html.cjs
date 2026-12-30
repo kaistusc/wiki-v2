@@ -17,6 +17,9 @@ function convert(input,paths,files){
       if(n.namespaceURI!=='http://www.w3.org/1999/xhtml'||!allowed.has(n.tagName))return []
       const a=Object.fromEntries(n.attrs.map(x=>[x.name,x.value]))
       if(/(?:^| )(?:mw-editsection|navbar|mw-empty-elt|toc|mw-collapsible-toggle)(?: |$)/.test(a.class||''))return []
+      // ponytail: 업로드 안 된 SVG(공용 아이콘)만 숨긴다. PNG·JPG 예시 그림은 빨간 링크로 남음.
+      const missingSvg=a.typeof?.includes('mw:Error')&&asText(n).trim().match(/^(?:파일|File):(.*\.svg)$/i)
+      if(missingSvg&&!files.has(key(missingSvg[1])))return []
       n.attrs=[]
       function put(name,value){n.attrs.push({name,value})}
       const cls=(a.class||'').split(/\s+/).filter(c=>classes.has(c))
