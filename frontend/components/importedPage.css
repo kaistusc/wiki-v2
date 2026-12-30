@@ -3,6 +3,20 @@
   display: flow-root;
   overflow-wrap: anywhere;
 }
+.wiki-prose .kai-import :is(ol, ul):not(.navbox *, .infobox *, .gallery) {
+  margin-block: 0.35em;
+  padding-inline-start: 1.8em;
+  list-style-type: disc;
+}
+.wiki-prose .kai-import ol:not(.navbox *, .infobox *) {
+  list-style-type: decimal;
+}
+.wiki-prose .kai-import p:not(table *, .wiki-pdf-source) {
+  margin-block: 0.65em;
+}
+.wiki-prose .kai-import dd {
+  margin-inline-start: 1.6em;
+}
 .wiki-prose .kai-import :is(h1, h2, h3, h4) {
   clear: none;
   scroll-margin-top: 1rem;
