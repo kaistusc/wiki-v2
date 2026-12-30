@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
+import { headingNumbers } from '@/lib/headingNumbers';
+
 interface TocItem {
   id: string;
   text: string;
@@ -18,12 +20,8 @@ export default function TableOfContents({ content }: { content: string }) {
       const viewerContent = document.querySelector('.wiki-prose');
       if (!viewerContent) return;
 
-      // h1 h2 h3 태그 가져오기
-      const headings = viewerContent.querySelectorAll('h1, h2, h3');
-      const items: TocItem[] = [];
-
-      let h2Count = 0;
-      let h3Count = 0;
+      const headings = viewerContent.querySelectorAll('h1, h2, h3, h4, h5, h6');
+      const items: Omit<TocItem, 'number'>[] = [];
 
       headings.forEach((heading) => {
         // ¶ 제거하고 양쪽 공백 제거
@@ -35,31 +33,21 @@ export default function TableOfContents({ content }: { content: string }) {
 
         if (!text || !id) return;
 
-        let number = '';
-
-        if (level === 2) {
-          h2Count++;
-          h3Count = 0;
-          number = `${h2Count}.`;
-        } else if (level === 3) {
-          h3Count++;
-          number = `${h2Count}.${h3Count}`;
-        }
-
-        items.push({ id, text, level, number });
+        items.push({ id, text, level });
       });
 
-      setToc(items);
+      const numbers = headingNumbers(items.map((item) => item.level));
+      setToc(items.map((item, i) => ({ ...item, number: numbers[i] })));
     }, 200);
 
     return () => clearTimeout(timer);
   }, [content]); // content가 바뀌면 목차도 다시 계산
 
-  // 목차가 없으면 숨김
-  if (toc.length === 0) return null;
+  // 제목이 4개 미만이면 숨김
+  if (toc.length < 4) return null;
 
   return (
-    <div className="lg:sticky lg:top-4 border border-[#A3A9B1] bg-[#F8F9FA] p-3 text-sm rounded-sm w-1/2 lg:w-auto">
+    <div className="lg:sticky lg:top-4 border border-[#A3A9B1] bg-[#F8F9FA] p-3 text-sm rounded-sm w-1/2 lg:w-auto max-h-[calc(100vh-2rem)] overflow-y-auto">
       <div className="flex justify-between items-center mb-2">
         <span className="font-bold text-center w-full">목차</span>
         <button
@@ -75,11 +63,8 @@ export default function TableOfContents({ content }: { content: string }) {
           {toc.map((item, index) => (
             <li
               key={index}
-              className={`
-                my-1 leading-tight
-                ${item.level === 3 ? 'pl-4' : ''} 
-                ${item.level >= 4 ? 'pl-8' : ''}
-              `}
+              className="my-1 leading-tight"
+              style={{ paddingLeft: item.number.split('.').length - 1 + 'rem' }}
             >
               <a
                 href={`#${item.id}`}
