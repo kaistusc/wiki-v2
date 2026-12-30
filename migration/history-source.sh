@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # export: read original wikitext from the rehearsal DB. apply, undo: print SQL for the target DB.
 set -euo pipefail
-cd "$(dirname "$0")"
 case "${1:-}:$#" in export:1|apply:2|undo:2) ;; *) echo 'Usage: bash history-source.sh export | apply FILE | undo FILE' >&2; exit 2;; esac
 if [[ $1 == export ]]; then
 docker exec -i kaiwiki-rehearsal psql -Xq -v ON_ERROR_STOP=1 -U postgres -d rehearsal <<'SQL'
@@ -17,6 +16,7 @@ DO $$ BEGIN
    WHERE h.content IS DISTINCT FROM coalesce(p.body,'')) THEN
    RAISE EXCEPTION 'History rows do not hold the previous revision';
  END IF;
+ IF EXISTS(SELECT FROM mw_rev WHERE hidden=0 AND raw='' AND body<>'') THEN RAISE EXCEPTION 'Original text is missing'; END IF;
 END $$;
 -- The last line (rid 0) holds the row count and a checksum of all rows.
 COPY (
@@ -43,4 +43,4 @@ COPY source FROM STDIN;
 SQL
 cat "$2"
 printf '\\.\n'
-cat history-source.sql
+cat "$(dirname "$0")/history-source.sql"

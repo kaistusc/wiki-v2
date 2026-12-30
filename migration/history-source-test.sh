@@ -67,7 +67,9 @@ shown() { q -d participation -c "SELECT string_agg(original||'='||body,' ' ORDER
 bash history-source.sh export > "$tmp/data"
 same 'before' "$(shown 100010)" '7=# =하나= 5=# =둘= 3==셋= 0==넷='
 before=$(state)
-same 'apply=0' "$(load apply 0 | tail -2)" $'6|0|1|1\nNothing was changed. Use apply=1 to save.'
+same 'apply=0' "$(load apply 0 | tail -2)" $'6|0|1|1|0\nNothing was changed. Use apply=1 to save.'
+# The README passes a path relative to the caller.
+same 'relative path' "$(cd "$tmp" && bash "$OLDPWD/history-source.sh" apply data | q -v apply=0 -d participation | tail -2 | head -1)" '6|0|1|1|0'
 same 'apply=0 saves nothing' "$(state)" "$before"
 
 # A file cut anywhere must not be applied.
@@ -82,7 +84,7 @@ same 'missing line' "$(load apply 1 "$tmp/cut" 2>&1 | grep -o 'Source file is in
 bash history-source.sh apply "$tmp/data" | sed '/^COMMIT;$/,$d' | q -v apply=1 -d participation >/dev/null 2>&1 || true
 same 'cut files save nothing' "$(state)" "$before"
 
-same 'apply=1' "$(load apply 1 | tail -1)" '6|0|1|1'
+same 'apply=1' "$(load apply 1 | tail -1)" '6|0|1|1|0'
 same 'three revisions' "$(shown 100010)" '7==하나= 5==둘= 3==셋= 0==넷='
 same 'hidden revision' "$(shown 100011)" '20=첫째 21=비공개 판본 22=셋째'
 same 'Markdown page' "$(shown 100013)" '40=# 가 41=# 나'
@@ -92,14 +94,20 @@ same 'escapes' "$(q -d participation -c 'SELECT h.content=r.raw FROM "pageHistor
 same 'only content changed' "$(q -d participation -c "SELECT count(*) FROM \"pageHistory\" h JOIN start s USING(id) WHERE to_jsonb(h)-'content'<>to_jsonb(s)-'content'")" 0
 same 'app may read' "$(q -d participation -c "SELECT has_table_privilege('participant_app','mw_history_backup','SELECT'),has_table_privilege('participant_app','mw_history_backup','UPDATE')")" 't|f'
 after=$(state)
-same 'second run' "$(load apply 1 | tail -1)" '0|6|1|1'
+same 'second run' "$(load apply 1 | tail -1)" '0|6|1|1|0'
 same 'second run saves nothing' "$(state)" "$after"
 
 # Undo leaves a row that someone changed in the meantime.
 q -d participation -c "UPDATE \"pageHistory\" SET content='고침' WHERE id=(SELECT target FROM mw_preview_revision WHERE original=51)"
 same 'undo' "$(load undo 1 | tail -1)" '5|1'
 same 'undo result' "$(q -d participation -c 'SELECT string_agg(m.original::text,$$ $$) FROM "pageHistory" h JOIN start s USING(id) LEFT JOIN mw_preview_revision m ON m.target=h.id WHERE h.content<>s.content')" 51
-same 'apply after undo' "$(load apply 1 | tail -1)" '5|1|1|1'
+same 'apply after undo' "$(load apply 1 | tail -1)" '5|1|1|1|0'
+
+# A rehearsal DB whose original text was cleared must stop the export.
+q -d rehearsal -c "UPDATE mw_rev SET raw='' WHERE rid=7"
+if bash history-source.sh export >/dev/null 2>&1; then echo 'FAIL cleared export' >&2; exit 1; fi
+q -d rehearsal -c "UPDATE mw_rev SET raw='=하나=' WHERE rid=7"
+bash history-source.sh export >/dev/null
 
 # A shifted rehearsal DB must stop the export.
 q -d rehearsal -c "UPDATE \"pageHistory\" SET content='밀림' WHERE id=2"

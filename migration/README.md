@@ -142,7 +142,11 @@ Wiki.js의 역사 행은 그 편집 **직전**의 본문을 담는다. 판이 1,
 판 3은 pages에 있다. 그래서 편집마다 바로 앞 판의 원문을 넣는다. export는 리허설 DB의 모든 행에서 이 관계를
 확인하고 하나라도 다르면 멈춘다.
 
-파일에 숨김 판은 들어가지 않지만 커밋하지 않는다. activate-source.sql을 실행한 DB에만 적용한다.
+activate-source.sql을 실행한 DB에만 적용한다. 과거 판을 원문으로 보여 주고 깨지는 되돌리기를 막는 프런트엔드를 먼저
+배포한다. 순서가 바뀌면 과거 판이 깨진 모양으로 보인다.
+
+두 파일은 비공개 폴더에 두고 커밋하지 않는다. history-source.tsv에 숨김 판은 없지만 before-history.dump에는 회원
+비밀번호 해시까지 들어 있다. 확인과 되돌리기 기간이 끝나면 둘 다 지운다.
 
 ```bash
 set -o pipefail
@@ -150,17 +154,23 @@ umask 077
 bash migration/history-source.sh export > history-source.tsv
 # 서버의 ~/kai-dev에서
 db() { docker compose -f compose.yaml -f accounts.yaml exec -T memberdb psql -X -U postgres -d participation "$@"; }
-docker compose -f compose.yaml -f accounts.yaml exec -T memberdb pg_dump -U postgres -Fc participation > before-history.dump
+docker compose -f compose.yaml -f accounts.yaml exec -T memberdb pg_dump -U postgres -Fc participation > before-history.dump && ls -l before-history.dump
 bash migration/history-source.sh apply history-source.tsv | db -v apply=0
+```
+
+apply=0은 문서별로 바꿀 판 수와 합계만 보여 준다. 백업이 오류 없이 끝났는지 보고 목록을 승인받은 뒤 적용한다.
+
+```bash
 bash migration/history-source.sh apply history-source.tsv | db -v apply=1
 ```
 
-apply=0은 문서별로 바꿀 판 수와 합계만 보여 준다. 목록을 승인받은 뒤 apply=1로 실행한다. 합계의 뜻은 다음과 같다.
+합계의 뜻은 다음과 같다.
 
 - `changed`: 바꿀 판. 원문과 Markdown이 같은 판도 센다(위키 문법임을 mw_history_backup에 적어야 되돌리기가 열린다)
 - `already_done`: 이미 바꾼 판. 다시 실행하면 모두 여기로 오고 `changed`는 0이다
 - `markdown_pages`: 현재 본문이 Markdown인 문서의 판이라 그대로 둔다
 - `different_text`: 저장된 글이 옮길 때와 달라 그대로 둔다. 0이 아니면 적용하기 전에 이유를 확인한다
+- `missing`: 대응하는 역사 행이 없는 판. 0이 아니면 다른 DB이거나 대응표가 빈 것이므로 적용하지 않는다
 
 한 트랜잭션이라 중간에 끊기면 아무것도 바뀌지 않는다. 파일이 잘렸으면 `Source file is incomplete`로 멈춘다.
 적용 뒤 apply=0을 다시 실행해 `changed`가 0인지 확인한다. 예전 값은 mw_history_backup에 남는다.

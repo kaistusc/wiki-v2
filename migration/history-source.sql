@@ -30,8 +30,9 @@ WHERE md5(h.content)=s.before AND NOT EXISTS(SELECT FROM mw_history_backup b WHE
 SELECT p.id,p.title,count(*) AS revisions FROM target t JOIN pages p ON p.id=t.page GROUP BY p.id ORDER BY p.id;
 SELECT (SELECT count(*) FROM target) AS changed,
  count(*) FILTER (WHERE b.id IS NOT NULL) AS already_done,
- count(*) FILTER (WHERE d.id IS NULL) AS markdown_pages,
- count(*) FILTER (WHERE d.id IS NOT NULL AND b.id IS NULL AND md5(h.content) IS DISTINCT FROM s.before) AS different_text
+ count(*) FILTER (WHERE h.id IS NOT NULL AND d.id IS NULL) AS markdown_pages,
+ count(*) FILTER (WHERE d.id IS NOT NULL AND b.id IS NULL AND md5(h.content) IS DISTINCT FROM s.before) AS different_text,
+ count(*) FILTER (WHERE h.id IS NULL) AS missing
 FROM source s LEFT JOIN mw_preview_revision m ON m.original=s.rid LEFT JOIN "pageHistory" h ON h.id=m.target
 LEFT JOIN mw_draft_backup d ON d.id=h."pageId" LEFT JOIN mw_history_backup b ON b.id=h.id WHERE s.rid<>0;
 \if :apply
