@@ -15,8 +15,9 @@ import { parseNavbox } from '../lib/navbox';
 import { configureLinks, referenceLink } from '../lib/configureLinks';
 import { legacyWikiPath, specialPath } from '../lib/legacyWiki';
 import { readerPages } from '../lib/pageSubset';
-import { redirectTarget } from '../lib/references';
 import { sectionAnchor } from '../lib/sections';
+import { fileNames, redirectTarget, referenceIndex, usesFile } from '../lib/references';
+import { analyzeWantedPages } from '../lib/wantedPages';
 
 const docx = 'VOK 2019년도 하반기 사업 계획서.docx';
 const law = '학부총학생회:동아리연합회칙';
@@ -198,4 +199,40 @@ void test('옛 절 이름을 새 제목 id에 맞춘다', () => {
   ];
   assert.equal(sectionAnchor('kai-심의안건1_격려금', markdown), 'h-1');
   assert.equal(sectionAnchor('소집_2', markdown), 'h-3');
+});
+
+void test('파일 사용은 이름, 변환된 링크, 저장 주소 중 하나로 판단한다', () => {
+  const file = { id: 'f1', url: '/uploads/mw/f1.docx', original_name: 'ELKA_단칙.docx' };
+  const page = (content: string, linked: string[] = []) => ({
+    content,
+    linked,
+    names: fileNames(content),
+  });
+  assert.equal(usesFile(page('[[:파일:ELKA 단칙.docx|단칙]]'), file), true);
+  assert.equal(usesFile(page('{{안건|첨부=ELKA 단칙.docx}}', ['f1']), file), true);
+  assert.equal(usesFile(page('[원본](/uploads/mw/f1.docx)'), file), true);
+  assert.equal(usesFile(page('|[[:파일:ELKA 단칙.docx\\|단칙]]|'), file), true);
+  assert.equal(usesFile(page('ELKA 단칙.docx'), file), false);
+  const added = { ...file, url: '/uploads/test/f1' };
+  assert.equal(usesFile(page('[[파일:ELKA 단칙.docx]]'), added), false);
+});
+
+void test('역링크와 작성 필요 목록이 같은 제목 규칙을 쓴다', () => {
+  const body =
+    '[[:파일:VOK_2019년도 하반기 사업 계획서.docx|계획서]] [[미디어:예산.xlsx]] [[파일:logo.png|섬네일]] ' +
+    '[[학생회칙#제62조(위원회)]] [[Official:동아리연합회칙]] [[분류:공고]] [[#예시 2]] [[Official:감사원 규칙]]';
+  assert.deepEqual([...fileNames(body)], [docx, '예산.xlsx', 'logo.png']);
+  const all = [
+    ...pages.map((p) => ({ ...p, content: '' })),
+    { id: 7, title: '안건', path: '안건', content: body },
+    { id: 8, title: '끊긴 넘겨주기', path: '끊긴', content: '1.  넘겨주기 [[없는 문서]]' },
+  ];
+  const { incoming, broken } = referenceIndex(all);
+  for (const id of [1, 2, 6]) assert.deepEqual([...incoming.get(id)!], [7]);
+  assert.equal(incoming.has(4), false);
+  assert.deepEqual(broken, [8]);
+  assert.deepEqual(
+    analyzeWantedPages(all).missingLinks.map((l) => l.name),
+    ['없는 문서', '학부총학생회:감사원 규칙']
+  );
 });

@@ -1,6 +1,7 @@
 import { devMode } from '@/lib/siteMode';
 import { pool } from './db';
 import { currentUserId, pageAccess } from './pageAccess';
+import { fileNames, usesFile } from './references';
 import { fetchAllPages } from './wiki';
 
 export const fileId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -55,10 +56,16 @@ export async function files(id?: string) {
       [id ?? null]
     ),
   ]);
-  const { rows } = await pool.query<{ id: number; content: string }>(
-    "SELECT id,content FROM pages WHERE id=ANY($1::int[]) AND content LIKE '%/uploads/%'",
+  const { rows } = await pool.query<{ id: number; content: string; linked: string[] }>(
+    `SELECT id,content,ARRAY(
+ SELECT DISTINCT m[1] FROM regexp_matches(coalesce(render,''),'/files/([0-9a-f-]{36})','g') m
+ ) AS linked
+ FROM pages WHERE id=ANY($1::int[]) AND (
+ content LIKE '%/uploads/%' OR render LIKE '%/files/%'
+ OR content ~* '\\[\\[\\s*:?\\s*(파일|그림|file|image|미디어|media)\\s*:')`,
     [pages.map((p) => p.id)]
   );
+  const sources = rows.map((p) => ({ ...p, names: fileNames(p.content) }));
   const byId = new Map(pages.map((p) => [p.id, p]));
   const original = id ? items.rows.find((item) => item.id === id) : undefined;
   const document = original?.url.startsWith('/uploads/mw/')
@@ -83,8 +90,8 @@ export async function files(id?: string) {
     groups.get(item.root)!.push(item);
   }
   return [...groups].flatMap(([root, versions]) => {
-    const uses = rows
-      .filter((p) => versions.some((v) => p.content.includes(v.url)))
+    const uses = sources
+      .filter((p) => versions.some((v) => usesFile(p, v)))
       .map((p) => byId.get(p.id)!);
     if (
       (!devMode || !versions.every((v) => v.url.startsWith('/uploads/'))) &&

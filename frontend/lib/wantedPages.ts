@@ -1,10 +1,13 @@
 import { systemLists } from './dynamicList';
-import { missingDocumentTitle } from './documentLink';
+import { findTitle, missingDocumentTitle, wikiTitle } from './documentLink';
 import { templateCalls } from './templateSyntax';
+
+// Sections of the same page, files, categories and special pages are not written as documents.
+const notWanted = /^(?:$|#|(?:wiki|분류|파일|특수):)/;
 
 type Ref = { title: string; path: string };
 export function analyzeWantedPages(allPages: { title: string; path: string; content?: string }[]) {
-  const existingTitles = new Set(allPages.map((p) => p.title));
+  const existingTitles = new Map(allPages.map((p) => [p.title.normalize(), p]));
   const existingPaths = new Set(allPages.map((p) => decodeURIComponent(p.path)));
 
   const wantedLinks = new Map<string, Ref[]>();
@@ -18,15 +21,12 @@ export function analyzeWantedPages(allPages: { title: string; path: string; cont
     const wikiLinkRegex = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
     let linkMatch;
     while ((linkMatch = wikiLinkRegex.exec(content)) !== null) {
-      const target = linkMatch[1]
+      const raw = linkMatch[1]
         .trim()
         .replace(/^missing:/, '')
         .replace(/\\$/, '');
-      if (
-        !existingTitles.has(target) &&
-        !target.startsWith('wiki:') &&
-        !/^(:?분류|category):/i.test(target)
-      ) {
+      const target = wikiTitle(raw).split('#')[0].trim();
+      if (!notWanted.test(target) && !findTitle(raw, existingTitles).page) {
         if (!wantedLinks.has(target)) wantedLinks.set(target, []);
         if (!wantedLinks.get(target)!.includes(ref)) wantedLinks.get(target)!.push(ref);
       }
@@ -56,7 +56,12 @@ export function analyzeWantedPages(allPages: { title: string; path: string; cont
         /\.(png|jpe?g|gif|svg|webp|txt|pdf|zip|docx?|xlsx?)$/i.test(target) ||
         /^[a-zA-Z0-9-]+\.[a-zA-Z]{2,}/.test(target);
 
-      if (!isInvalidTarget && !existingTitles.has(target) && !existingPaths.has(target)) {
+      if (
+        !isInvalidTarget &&
+        !notWanted.test(wikiTitle(target)) &&
+        !findTitle(target, existingTitles).page &&
+        !existingPaths.has(target)
+      ) {
         if (!wantedLinks.has(target)) wantedLinks.set(target, []);
         if (!wantedLinks.get(target)!.includes(ref)) wantedLinks.get(target)!.push(ref);
       }
