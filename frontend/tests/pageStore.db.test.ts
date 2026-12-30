@@ -2,6 +2,7 @@
 // DB_USER is a role with the participant_app grants, DB_FIXTURE_USER may write the fixtures.
 // DB_HOST=127.0.0.1 DB_NAME=participation DB_USER=participant_app DB_FIXTURE_USER=postgres \
 //   pnpm dlx tsx --test tests/pageStore.db.test.ts
+// Run it again with NEXT_PUBLIC_KAI_DEV=1: both modes must read the same.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { after, before, beforeEach, test } from 'node:test';
@@ -9,9 +10,20 @@ import { after, before, beforeEach, test } from 'node:test';
 import { Pool } from 'pg';
 
 import { databaseConfig, pool } from '../lib/db';
+import { devMode } from '../lib/siteMode';
 import { canReadPage } from '../lib/pageAccess';
 import { publicPageId, readHistory, readPage, readVersion } from '../lib/pageStore';
-import { getWikiPage, readPublishedRevision, restoreRevision, saveDocument } from '../lib/wiki';
+import {
+  checkPageWasDeleted,
+  deletedLogPages,
+  fetchAllPages,
+  getWikiPage,
+  readPublishedRevision,
+  restoreRevision,
+  restoreTestPage,
+  saveDocument,
+  softDeleteWikiPage,
+} from '../lib/wiki';
 
 assert.ok(process.env.DB_FIXTURE_USER, 'DB_FIXTURE_USER is required');
 const admin = new Pool({ ...databaseConfig, user: process.env.DB_FIXTURE_USER });
@@ -71,12 +83,10 @@ before(async () => {
       VALUES((SELECT max(id)+1 FROM "pageHistory"),$1,$2,$3,$4,'',$5,'markdown',$6,$7)`,
       [v.id, rows[0].authorId, rows[0].path, rows[0].title, rows[0].content, now, rows[0].updatedAt]
     );
-    await admin.query('UPDATE pages SET content=$2,"authorId"=$3,"updatedAt"=$4 WHERE id=$1', [
-      v.id,
-      v.content,
-      user,
-      now,
-    ]);
+    await admin.query(
+      'UPDATE pages SET content=$2,"authorId"=$3,"updatedAt"=$4,path=$5 WHERE id=$1',
+      [v.id, v.content, user, now, v.path]
+    );
     return Response.json({ data: { pages: { update: { responseResult: { succeeded: true } } } } });
   };
 });
@@ -214,4 +224,34 @@ void test('a member with only write:pages can save, restore and see the new revi
     path: 'store-test',
   });
   assert.deepEqual(sent, ['넷', '하나']);
+});
+
+void test('lists hide trash from readers and the public log stays open', async () => {
+  const paths = (await fetchAllPages()).map((p) => p.path).filter((p) => p.includes('store-'));
+  assert.deepEqual(paths, ['store-new', 'store-test']);
+  assert.deepEqual(await deletedLogPages(), []);
+  assert.equal(await checkPageWasDeleted('store-gone'), true);
+  assert.equal(await checkPageWasDeleted('store_gone'), false);
+  user = writer;
+  assert.deepEqual(await deletedLogPages(), []);
+  user = manager;
+  assert.deepEqual(
+    (await deletedLogPages()).filter((p) => p.id > base).map((p) => p.id),
+    [trash]
+  );
+});
+
+void test('a manager can still trash a page, and restore it on the test site', async () => {
+  user = writer;
+  await assert.rejects(softDeleteWikiPage(plain, 'store-test'), /권한/);
+  user = manager;
+  await softDeleteWikiPage(plain, 'store-test');
+  const { path } = (await readPage(plain))!;
+  assert.match(path, /^__trash__\/store-test__deleted__/);
+  assert.equal(await publicPageId(plain), false);
+  assert.equal(await restoreTestPage(plain, path), devMode);
+  if (devMode) assert.equal((await readPage(plain))?.path, 'store-test');
+  const [latest] = await readHistory(plain);
+  assert.equal(latest.editMessage, devMode ? '문서 복구' : '문서 삭제');
+  assert.equal(latest.actionType, 'move');
 });

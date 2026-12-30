@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 
 import { pool } from '../lib/db';
 import { historyItem, publicPageId } from '../lib/pageStore';
+import { checkPageWasDeleted, deletedLogPages } from '../lib/wiki';
 
 const row = {
   versionId: 1,
@@ -43,4 +45,21 @@ void test('private and trashed pages are not public', async (t) => {
   assert.deepEqual(values, [7]);
   for (const id of [0, -1, 1.5, NaN, 2147483648]) assert.equal(await publicPageId(id), false);
   assert.equal(query.mock.callCount(), 1);
+});
+
+void test('anonymous public log has no deleted pages', async (t) => {
+  createRequire(process.cwd() + '/')('next/headers').cookies = async () => ({
+    get: () => undefined,
+  });
+  const query = t.mock.method(pool, 'query', async () => ({ rows: [] }));
+  assert.deepEqual(await deletedLogPages(), []);
+  assert.equal(query.mock.callCount(), 0);
+});
+
+void test('deleted notice finds any trash entry', async (t) => {
+  const query = t.mock.method(pool, 'query', async () => ({ rows: [{}] }));
+  assert.equal(await checkPageWasDeleted('a_b'), true);
+  const [sql, values] = query.mock.calls[0].arguments as unknown as [string, unknown[]];
+  assert.match(sql, /starts_with\(path,\$1\)/);
+  assert.deepEqual(values, ['__trash__/a_b__deleted__']);
 });

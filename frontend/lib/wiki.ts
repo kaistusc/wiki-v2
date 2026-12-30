@@ -24,8 +24,9 @@ import {
   type Organization,
 } from './organization';
 import { findDocumentConflict } from './documentConflict';
-import { pageAccess, isAdmin, canReadPage } from './pageAccess';
+import { pageAccess, isAdmin, canReadPage, currentUserId } from './pageAccess';
 import { publicPage, readHistory, readPage, readVersion } from './pageStore';
+import { previewDirectory } from './preview-directory';
 import { pool } from './db';
 import { formatDeleteTimestamp } from './time';
 import { extractDescription, slugify } from './parseMarkdown';
@@ -128,36 +129,7 @@ export type WikiRevisionMetaInput = {
 };
 
 export async function fetchAllPages(): Promise<WikiPage[]> {
-  if (devMode) return (await import('./preview-directory')).previewDirectory();
-  const json = await gql(
-    `
-    query ($locale: String!) {
-      pages {
-        list(locale: $locale, orderBy: PATH) {
-          updatedAt
-          tags
-          id
-          path
-          title
-        }
-      }
-    }
-    `,
-    {
-      locale: 'en',
-    },
-    { auth: 'public' }
-  );
-
-  if (json.errors) {
-    console.error(json.errors);
-    return [];
-  }
-
-  const pages = json.data.pages.list;
-  const availablePages = pages.filter((page: WikiPage) => !page.path.startsWith('__trash__/'));
-
-  return availablePages as WikiPage[];
+  return previewDirectory();
 }
 
 // 역사 보기
@@ -762,24 +734,6 @@ async function createWikiPage(
   return createRes;
 }
 
-export async function listPages() {
-  return gql(
-    `
-    query ($locale: String!) {
-      pages {
-        list(locale: $locale) {
-          id
-          path
-          title
-        }
-      }
-    }
-    `,
-    { locale: 'en' },
-    { auth: 'public' }
-  );
-}
-
 type PathMove = { id: number; from: string; to: string };
 
 async function movePage({ id, from, to }: PathMove) {
@@ -816,10 +770,10 @@ async function saveRenamedPage(
     return { error: '상위 문서와 하위 문서 사이에는 덮어쓸 수 없습니다.' };
   if (overwrite && !(await pageAccess(source.path)).canDelete)
     return { error: '원본 문서를 휴지통으로 옮길 권한이 없습니다.' };
-  const list = await listPages();
-  const pages: WikiPage[] = list?.data?.pages?.list;
-  if (list?.errors?.length || !Array.isArray(pages))
-    return { error: '하위 문서 목록을 확인하지 못했습니다.' };
+  // Private and trashed pages also occupy paths.
+  const { rows: pages } = await pool.query<WikiPage>(
+    `SELECT id,path,title FROM pages WHERE "localeCode"='en' ORDER BY id`
+  );
   const paths = new Set(pages.map((p) => p.path));
   const moves: PathMove[] = pages
     .filter((p) => p.path.startsWith(source.path + '/'))
@@ -941,26 +895,6 @@ async function deleteLocked(pageId: number, currentPath: string) {
   );
 }
 
-export async function fetchRecentPages(limit = 5): Promise<any[]> {
-  const res = await gql(
-    `
-    query ($limit: Int!) {
-      pages {
-        list(limit: $limit, orderBy: UPDATED, orderByDirection: DESC) {
-          id
-          title
-          path
-        }
-      }
-    }
-    `,
-    { limit },
-    { auth: 'public' }
-  );
-
-  return res?.data?.pages?.list ?? [];
-}
-
 export interface SearchResultItem {
   id: number;
   title: string;
@@ -1043,21 +977,11 @@ export type WikiPageHistory = {
 };
 
 export async function checkPageWasDeleted(targetPath: string): Promise<boolean> {
-  const res = await gql(`
-    query {
-      pages {
-        list(limit: 5000) {
-          path
-        }
-      }
-    }
-  `);
-
-  const pages = res?.data?.pages?.list || [];
-
-  const trashPrefix = `__trash__/${targetPath}__deleted__`;
-
-  return pages.some((p: { path: string }) => p.path.startsWith(trashPrefix));
+  const { rows } = await pool.query(
+    `SELECT 1 FROM pages WHERE "localeCode"='en' AND starts_with(path,$1) LIMIT 1`,
+    [`__trash__/${targetPath}__deleted__`]
+  );
+  return rows.length > 0;
 }
 
 export async function saveDocument(...args: Parameters<typeof saveLocked>) {
@@ -1276,9 +1200,10 @@ async function canViewDeletedLog(original: string, trash: string) {
 }
 
 export async function deletedLogPages() {
-  const result = await listPages();
-  if (!result?.data?.pages?.list) throw new Error('휴지통을 조회하지 못했습니다.');
-  const pages: WikiPage[] = result.data.pages.list;
+  if (!(await currentUserId())) return [];
+  const { rows: pages } = await pool.query<WikiPage>(
+    `SELECT id,path,title FROM pages WHERE "localeCode"='en' AND starts_with(path,'__trash__/') ORDER BY id`
+  );
   const deleted = [];
   for (const page of pages) {
     const entry = trashEntry(page.path);
