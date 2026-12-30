@@ -171,13 +171,17 @@ rights 1
 보호 기록이 하나라도 있는 문서는 건너뛰므로 다시 실행해도 중복되지 않고 관리자가 푼 보호도 되살아나지 않는다.
 대응하는 새 문서가 없는 번호가 있으면 그 번호를 표시하고 멈춘다.
 
+apply=0 결과에서 회원 그룹에 write:pages를 허용하는 다른 규칙이 없는지 확인한다. 경로가 더 긴 허용 규칙은 새 거부 규칙을
+이긴다. 제한한 이름공간으로 시작하는 START와 EXACT 규칙이 있으면 그 규칙을 표시하고 멈추지만, END, REGEX, TAG 규칙과
+회원이 함께 속한 다른 그룹의 규칙은 직접 확인해야 한다.
+
 적용 후 Wiki.js를 다시 시작한다. 그룹 규칙을 메모리에 두기 때문이다. Officer 구성원은 확인된 명단으로
 관리 화면에서 추가하며 기존 회원 그룹에도 그대로 둔다. 회원 계정으로 학생회칙을 편집할 수 없고
 Officer 계정으로 보호되지 않은 회의록을 편집할 수 있는지, 문서 정보에 이전한 보호가 표시되는지 확인한다.
 문서 보호는 Next.js에서만 검사하므로 Wiki.js GraphQL을 외부에 공개하지 않는다.
 
 되돌릴 때는 `db -v admin_id="$ADMIN_ID"`로 아래 쿼리를 실행하고 Wiki.js를 다시 시작한다. 새로 만든 Officer 그룹은
-권한 없이 남는다. 기록은 지우지 않으므로 이후 permissions.sql을 다시 실행해도 보호는 추가되지 않는다.
+권한 없이 남는다. 적용한 뒤 관리자가 고친 두 그룹의 권한과 규칙도 적용 전으로 돌아간다. 기록은 지우지 않으므로 이후 permissions.sql을 다시 실행해도 보호는 추가되지 않는다.
 
 ```sql
 BEGIN;
@@ -186,6 +190,7 @@ INSERT INTO wiki_protection_log(page_id,author_id,enabled,reason)
 SELECT page_id,:admin_id,false,'보호 이전 취소' FROM (
   SELECT DISTINCT ON (page_id) * FROM wiki_protection_log ORDER BY page_id,id DESC
 ) last WHERE enabled AND reason='기존 위키에서 이전한 보호';
+DROP TABLE mw_group_backup;
 COMMIT;
 ```
 

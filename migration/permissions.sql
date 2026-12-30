@@ -7,7 +7,7 @@ CREATE TEMP TABLE source ON COMMIT DROP AS
 SELECT split_part(line,E'\t',1) AS original, split_part(line,E'\t',2) AS kind
 FROM string_to_table(:'list',E'\n') AS line WHERE line<>'';
 DO $$
-DECLARE missing text;
+DECLARE missing text; allowing text;
 BEGIN
  IF to_regclass('wiki_protection_log') IS NULL OR to_regclass('mw_preview_page') IS NULL THEN
    RAISE EXCEPTION 'wiki_protection_log and mw_preview_page are required';
@@ -27,6 +27,12 @@ BEGIN
    WHERE g.permissions::jsonb ? 'manage:system') THEN
    RAISE EXCEPTION 'admin_id must be an administrator';
  END IF;
+ -- A longer path beats the new deny rules. END, REGEX and TAG rules need a manual check in the output.
+ SELECT string_agg(rule::text,', ') INTO allowing FROM groups JOIN setting ON name=member, jsonb_array_elements("pageRules"::jsonb) AS rule
+ WHERE coalesce(rule->>'id','') NOT LIKE 'kai-%' AND NOT coalesce((rule->>'deny')::boolean,false) AND (NOT rule ? 'roles' OR rule->'roles' ? 'write:pages')
+   AND EXISTS(SELECT FROM unnest(ARRAY['학부총학생회:','프로젝트:','미디어위키:','모듈:']) AS prefix
+     WHERE starts_with(rule->>'path',prefix) AND (rule->>'path'<>prefix OR upper(rule->>'match')='EXACT'));
+ IF allowing IS NOT NULL THEN RAISE EXCEPTION 'Rules would override the new restrictions: %', allowing; END IF;
  SELECT string_agg(original,', ') INTO missing FROM source s
  WHERE NOT EXISTS(SELECT FROM mw_preview_page m JOIN pages p ON p.id=m.target WHERE m.original=s.original::int);
  IF missing IS NOT NULL THEN RAISE EXCEPTION 'No imported page for: %', missing; END IF;
