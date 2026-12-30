@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { pool } from '../lib/db';
 import { directoryMatcher } from '../lib/directorySearch';
-import { searchBodies, searchTerms } from '../lib/search';
+import { excerpt, searchBodies, searchTerms } from '../lib/search';
 import { analyzeWantedPages } from '../lib/wantedPages';
 
 void test('문서 검색은 모든 단어, 정확한 문구, 제외어와 제목 조건을 함께 적용한다', () => {
@@ -50,20 +50,36 @@ void test('검색어는 공백으로 나누고 NUL과 빈 말을 뺀다', () => 
   assert.equal(searchTerms('가'.repeat(200))[0].length, 100);
 });
 
-void test('본문 검색은 %, _, \\를 글자로 넘기고 발췌를 그대로 돌려주며 빈 검색어는 SQL을 부르지 않는다', async () => {
+void test('본문 검색은 %, _, \\를 글자로 넘기고 빈 검색어는 SQL을 부르지 않는다', async () => {
   const query = pool.query;
   const calls: unknown[][] = [];
   pool.query = (async (_sql: string, values: unknown[]) => {
     calls.push(values);
-    return { rows: [{ id: 1, excerpt: '<script>x</script>' }] };
+    return { rows: [{ id: 1 }] };
   }) as unknown as typeof pool.query;
   try {
     assert.deepEqual(await searchBodies(' \0 ', [1]), []);
     assert.equal(calls.length, 0);
     const found = await searchBodies('100% _ a\\b', [1]);
     assert.deepEqual(calls[0][1], ['%100\\%%', '%\\_%', '%a\\\\b%']);
-    assert.equal(found[0].excerpt, '<script>x</script>');
+    assert.deepEqual(found, [1]);
   } finally {
     pool.query = query;
   }
+});
+
+void test('발췌는 링크를 제목으로 바꾸고 번호와 볼 수 없는 문서의 제목을 남기지 않는다', () => {
+  const pages = new Map([[7, { title: '학생회관', path: 'a' }]]);
+  assert.equal(excerpt('<script>x</script>', ['x'], pages), '<script>x</script>');
+  assert.equal(
+    excerpt('[[wiki:7]] [[wiki:8]] [[wiki:9|별명]]', ['학생'], pages),
+    '[[학생회관]] [[존재하지 않는 문서]] [[별명]]'
+  );
+  assert.doesNotMatch(excerpt('[[wiki:10|a [b] c]]', [], pages), /wiki|10/);
+  for (let pad = 90; pad < 125; pad++)
+    assert.doesNotMatch(
+      excerpt('가'.repeat(pad) + '[[wiki:123456]]', ['가나'], pages),
+      /wiki|\d|\[\[$/
+    );
+  assert.equal(excerpt('가'.repeat(115) + '[[wiki:7]]', [], pages), '가'.repeat(115));
 });

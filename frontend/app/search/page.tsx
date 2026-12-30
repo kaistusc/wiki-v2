@@ -3,7 +3,7 @@ import { categoryIndex, organization, pageCategory } from '@/lib/organization';
 import Link from '@/components/WikiLink';
 import { matchingDocuments } from '@/lib/documentLink';
 import { fetchAllPages } from '@/lib/wiki';
-import { searchBodies } from '@/lib/search';
+import { searchBodies, searchExcerpts } from '@/lib/search';
 
 interface SearchPageProps {
   searchParams: Promise<Record<string, string>>;
@@ -39,10 +39,12 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   );
   const order = new Map(rows.map((p, i) => [p.id, i]));
   const allowed = candidates.filter((p) => order.has(p.id));
+  // 검색어를 넣었는데 공백과 NUL을 빼니 남는 것이 없으면 전체 목록을 보이지 않는다.
+  const blank = !query && !!raw.q;
   // 제목과 본문, 본문 범위는 DB에서 찾고 그 순서를 따른다.
   const searched = query && !['제목', '편집 요약'].includes(params.field);
-  const excerpts = new Map<number, string>();
   let results = params.field === '편집 요약' ? allowed : matchingDocuments(allowed, query);
+  if (blank) results = [];
   if (searched) {
     const hits = await searchBodies(
       query,
@@ -50,15 +52,22 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       params.field === '본문'
     );
     const byId = new Map(allowed.map((p) => [p.id, p]));
-    results = hits.map((hit) => {
-      excerpts.set(hit.id, hit.excerpt);
-      return byId.get(hit.id)!;
-    });
+    results = hits.map((id) => byId.get(id)!);
   }
   if (params.order === 'recent') results.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   if (params.order === 'title')
     results = [...results].sort((a, b) => a.title.localeCompare(b.title, 'ko'));
-  const offset = Math.max(0, Math.min(10000000, Number.parseInt(params.offset) || 0));
+  // 끝을 넘은 offset은 마지막 쪽을 보여 준다.
+  const last = Math.max(0, Math.floor((results.length - 1) / 50) * 50);
+  const offset = Math.max(0, Math.min(last, Number.parseInt(params.offset) || 0));
+  const shown = results.slice(offset, offset + 50);
+  const excerpts = searched
+    ? await searchExcerpts(
+        query,
+        shown.map((p) => p.id),
+        new Map(pages.map((p) => [p.id, p]))
+      )
+    : new Map<number, string>();
   const next = (value: number) =>
     '/search?' + new URLSearchParams({ ...params, offset: String(value) });
   return (
@@ -131,7 +140,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       </form>
       {results.length > 0 ? (
         <ul className="space-y-5">
-          {results.slice(offset, offset + 50).map((page) => (
+          {shown.map((page) => (
             <li key={page.id} className="border-b border-gray-100 pb-4 last:border-none">
               <Link
                 href={`/docs/${page.path.split('/').map(encodeURIComponent).join('/')}`}
