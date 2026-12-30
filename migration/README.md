@@ -145,6 +145,30 @@ docker exec -i kai-preview-db psql -X -v ON_ERROR_STOP=1 -U postgres -d preview 
 주소로 연결하며 해당 파일의 존재 여부는 검증하지 않는다. 인자가 없어서 단독으로 렌더링할
 수 없는 틀은 매개변수 목록을 보여준다.
 
+templatedata, mapframe, maplink, math, syntaxhighlight, imagemap 태그는 확장기능 없이 tags.php가 표, 지도 링크,
+글자로 바꾼다. imagemap은 표시하지 않고 inputbox는 글자로 남긴다. 이미 렌더링된 문서는 해당하는 것만 다시
+처리한다. 테스트 서버에서는 DB를 pg_dump로 백업한 뒤 `~/kai-dev`에서 실행한다. apply=0은 대상 목록만 보여준다.
+
+```bash
+docker cp migration/tags.php kai-format:/tmp/kai/tags.php
+docker cp migration/live.php kai-format:/tmp/kai/live.php
+systemctl --user restart kai-member-render
+db() { docker compose -f compose.yaml -f accounts.yaml exec -T memberdb psql -X -v ON_ERROR_STOP=1 -U postgres -d participation "$@"; }
+db -v apply=0 < migration/refresh-tags.sql
+db -v apply=1 < migration/refresh-tags.sql
+db -c 'SELECT failed,count(*) FROM mw_pending GROUP BY failed'
+```
+
+대기열이 비면 apply=0을 다시 실행한다. nowiki로 태그를 설명하는 문서만 남아야 한다. format-html.cjs를 바꾼 경우에도
+서버의 migration 폴더에 복사하고 작업자를 다시 시작한 뒤 같은 방법으로 처리한다. 되돌릴 때는 이전 파일을 복사하고
+작업자를 다시 시작한 다음 아래 쿼리를 실행한다. 현재 본문으로 다시 렌더링하므로 편집 내용은 유지된다.
+
+```sql
+INSERT INTO mw_pending(id) SELECT id FROM mw_tag_refresh JOIN mw_live USING(id)
+ON CONFLICT(id) DO UPDATE SET failed=false,version=mw_pending.version+1;
+NOTIFY kai_format, 'ready';
+```
+
 파일 문서의 기본 읽기 URL은 파일명이 일치하는 이전 파일이 하나일 때 /files/<id>로 연결한다.
 설명이 있는 파일은 상세 화면에서 원래 설명 문서를 볼 수 있으며 문서 역사와 편집 경로도 유지한다.
 
