@@ -2,6 +2,8 @@ set -euo pipefail
 cd ~/kai-dev
 umask 077
 cp test-release/accounts/accounts.yaml test-release/markdown-core.js .
+# umask 077 above; the container user (uid 1000) must be able to read it.
+chmod 644 markdown-core.js
 if ! grep -q '^MEMBER_PASS=' .env; then
  printf 'MEMBER_PASS=%s\nAPP_PASS=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >> .env
 fi
