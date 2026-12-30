@@ -90,7 +90,7 @@ http
       if (
         /[\\\x00-\x1f%]/.test(decoded) ||
         decoded.split("/").some((x) => x === ".." || x === ".") ||
-        !/^\/dev(?:\/(?:$|(?:write|upload|trash|docs|files|search|categories|recent|info|special|templates|users|revision|wiki)(?:\/|$)|uploads\/(?:mw|test)\/|_next\/static\/|api\/(?:upload$|pdf-assets\/|wiki\/(?:auth\/(?:login|logout|session|page-permissions)$|branch$|pages$|(?:version|current|history)\/))|(?:logo\.png|favicon\.ico|icon\.svg)$)|$)/.test(
+        !/^\/dev(?:\/(?:$|(?:write|upload|trash|docs|files|search|categories|recent|info|special|templates|users|revision|wiki)(?:\/|$)|w\/(?:index\.php$|images\/)|uploads\/(?:mw|test)\/|_next\/static\/|api\/(?:upload$|pdf-assets\/|wiki\/(?:auth\/(?:login|logout|session|page-permissions)$|branch$|pages$|(?:version|current|history)\/))|(?:logo\.png|favicon\.ico|icon\.svg)$)|$)/.test(
           decoded,
         )
       )
@@ -191,7 +191,8 @@ http
               "Location",
               (/^\/dev(?:\/|$)/.test(target.pathname) ? "" : "/dev") +
                 target.pathname +
-                target.search,
+                target.search +
+                target.hash,
             );
           }
           res.setHeader(
