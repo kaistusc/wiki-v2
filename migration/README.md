@@ -171,6 +171,7 @@ python3 migration/check-preview.py "$HOME/wiki-migration-data/rehearsal-20261222
 ## 옮긴 문서의 본문 보정
 
 첫 변환에서 제목이 풀리거나 `\`가 남은 414건과 본문이 빠진 5140을 다시 변환해 넣는다.
+묶음 변환 때 다른 문서로 옮겨 간 각주도 되돌린다.
 옮긴 뒤 편집된 문서와 위키텍스트로 관리되는 문서는 건드리지 않는다. `updatedAt`, 역사, 작성자도 그대로다.
 `repair.py`는 DB에 접속하지 않는다. DB 명령은 서버 관리자가 실행한다. 문서 번호는 새 번호(기존 번호+100000)다.
 
@@ -191,6 +192,8 @@ python3 migration/check-preview.py "$HOME/wiki-migration-data/rehearsal-20261222
 
 2. 전·후를 비교한다. `review.html`과 `skipped.tsv`를 보고 승인을 받은 뒤 `apply.sql`을 서버로 옮긴다.
    '살펴볼 것'은 저장본이 다시 만든 값과 다르지만 글자와 숫자는 같은 문서다. 시범 5건을 먼저 한다.
+   '각주'는 각주를 되살리거나 남의 각주를 지우는 문서이며 `review.html` 맨 위에 따로 모아 보여 준다.
+   각주 말고 다른 글자가 다르거나 지울 각주를 본문이 참조하면 바꾸지 않고 `skipped.tsv`에 적는다.
 
    ```sh
    python3 migration/repair.py review pages.json stored.jsonl pilot --only 105140,105464,103607,103677,103793
