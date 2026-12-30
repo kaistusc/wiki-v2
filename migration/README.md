@@ -167,3 +167,73 @@ python3 migration/check-preview.py "$HOME/wiki-migration-data/rehearsal-20261222
 롤백할 수 있도록 유지한다. 새 서비스에서 비로그인·일반·관리자별 접근 범위,
 기존 /wiki/ 주소와 첨부파일 경로, 검색, 편집 및 이력을 확인한 뒤 쓰기를 허용한다.
 새 서비스에서 쓰기가 시작된 뒤에는 새 변경분을 보존하고 복구 대상을 대조한 후 롤백한다.
+
+## 옮긴 문서의 본문 보정
+
+첫 변환에서 제목이 풀리거나 `\`가 남은 414건과 본문이 빠진 5140을 다시 변환해 넣는다.
+옮긴 뒤 편집된 문서와 위키텍스트로 관리되는 문서는 건드리지 않는다. `updatedAt`, 역사, 작성자도 그대로다.
+`repair.py`는 DB에 접속하지 않는다. DB 명령은 서버 관리자가 실행한다. 문서 번호는 새 번호(기존 번호+100000)다.
+
+준비물 `pages.json`은 기존 위키 공개 API(`generator=allpages`, `prop=revisions`, `rvprop=ids|content`)로 받은
+전체 문서의 현재 원문이며 `[{id, ns, title, model, text}]` 형식이다. 문서 경로를 계산하므로 일부만 넣으면 안 된다.
+
+1. 저장본을 내려받는다(읽기 전용). 마지막 값이 0이 아니면 멈추고 먼저 확인한다.
+
+   ```sh
+   python3 migration/repair.py check
+   python3 migration/repair.py export-sql > export.sql
+   # 서버
+   cd ~/kai-dev && umask 077
+   dc() { docker compose -f compose.yaml -f accounts.yaml "$@"; }
+   dc exec -T memberdb psql -XqAt -U postgres -d participation < export.sql > stored.jsonl
+   dc exec -T memberdb psql -XAt -U postgres -d participation -c "SELECT count(*) FROM pages WHERE render IS NULL"
+   ```
+
+2. 전·후를 비교한다. `review.html`과 `skipped.tsv`를 보고 승인을 받은 뒤 `apply.sql`을 서버로 옮긴다.
+   '살펴볼 것'은 저장본이 다시 만든 값과 다르지만 글자와 숫자는 같은 문서다. 시범 5건을 먼저 한다.
+
+   ```sh
+   python3 migration/repair.py review pages.json stored.jsonl pilot --only 105140,105464,103607,103677,103793
+   python3 migration/repair.py review pages.json stored.jsonl all
+   ```
+
+3. 백업하고 적용한 뒤 렌더링한다. 렌더링이 끝날 때까지 해당 문서는 빈 화면으로 보인다.
+   출력된 `skipped` 번호는 검토 뒤에 누가 고쳤거나 이미 적용된 문서다. 전체 적용은 `batch=text-all`로 같은 순서를 따른다.
+
+   ```sh
+   dc exec -T memberdb pg_dump -U postgres -Fc participation > before-repair.dump
+   dc exec -T memberdb psql -X -v batch=text-pilot -U postgres -d participation < pilot/apply.sql
+   dc exec -T memberwiki node < migration/render-preview.cjs
+   ```
+
+4. 5140의 상위 안건지 5099를 다시 렌더링한다. 변환용 위키에 5140이 없기 때문이며 한 번만 한다.
+
+   ```sh
+   python3 -c "import json;print(next(p['text'] for p in json.load(open('pages.json')) if p['id']==5140))" > 5140.wiki
+   # 서버
+   docker exec -i kai-format php maintenance/run.php edit --user Importer '학부총학생회:2022 제8차 중앙운영위원회/안건지/심의안건8' < 5140.wiki
+   dc exec -T memberdb psql -X -v ON_ERROR_STOP=1 -v raw="$(cat 5140.wiki)" -U postgres -d participation <<'SQL'
+   BEGIN;
+   INSERT INTO mw_repair_backup SELECT 'text-parent',id,content,render,toc FROM pages WHERE id=105099;
+   INSERT INTO mw_live SELECT id,:'raw',md5(content) FROM pages WHERE id=105140 AND content<>'비공개 판본';
+   INSERT INTO mw_uses VALUES (105099,105140);
+   INSERT INTO mw_pending(id) VALUES (105099) ON CONFLICT(id) DO UPDATE SET version=mw_pending.version+1,failed=false;
+   NOTIFY kai_format,'ready';
+   COMMIT;
+   SQL
+   ```
+
+5. 확인한다. 모두 0이어야 한다.
+
+   ```sql
+   SELECT count(*) FROM pages WHERE render IS NULL;
+   SELECT count(*) FROM pages p JOIN mw_repair_backup b USING(id) WHERE b.batch LIKE 'text-%' AND p.render ~ '(<p>|<br>\n?)={2,6}[^=<]';
+   SELECT count(*) FROM pages p JOIN mw_repair_backup b USING(id) WHERE b.batch LIKE 'text-%' AND p.render ~ '\\</p>';
+   SELECT count(*) FROM pages p JOIN mw_repair_backup b USING(id) JOIN mw_live l USING(id) WHERE b.batch LIKE 'text-%' AND l.baseline<>md5(p.content);
+   SELECT count(*) FROM mw_pending;
+   ```
+
+되돌릴 때는 적용한 것과 같은 `batch`로 `rollback.sql`을 실행한다. 예전 표시 결과까지 되돌리므로 다시 렌더링하지 않는다.
+적용 뒤에 고친 문서는 되돌리지 않고 번호를 출력한다. 되돌린 뒤 다시 적용하려면 새 `batch` 이름을 쓴다.
+5099는 `mw_repair_backup`의 `text-parent`에 있는 `render`, `toc`로 되돌린다.
+`before-repair.dump` 복원은 그 뒤에 쓴 글까지 지우므로 마지막 수단이다.
