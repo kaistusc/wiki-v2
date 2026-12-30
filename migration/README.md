@@ -148,6 +148,47 @@ docker exec -i kai-preview-db psql -X -v ON_ERROR_STOP=1 -U postgres -d preview 
 파일 문서의 기본 읽기 URL은 파일명이 일치하는 이전 파일이 하나일 때 /files/<id>로 연결한다.
 설명이 있는 파일은 상세 화면에서 원래 설명 문서를 볼 수 있으며 문서 역사와 편집 경로도 유지한다.
 
+## 편집 권한과 보호 이전
+
+운영 전환에만 사용한다. 테스트 서버에는 적용하지 않는다. protection.py는 기존 위키의 공개 API에서
+관리자 전용으로 보호된 문서 번호를 읽는다. **기존 위키를 닫기 전에** 실행해야 한다. 파일 문서와
+'테스트' 문서 때문에 보호된 문서는 제외한다. 12월 30일 기준 direct 135건, cascade 450건, 합계 585건이다.
+수가 다르면 기존 위키의 보호가 바뀐 것이므로 차이를 확인한다. protection.tsv는 커밋하지 않는다.
+
+DB를 pg_dump로 백업하고 apply=0의 결과를 승인받은 뒤 apply=1로 실행한다.
+member_group은 기존 회원 그룹의 이름, admin_id는 보호 기록에 표시할 관리자의 번호다.
+
+```bash
+python3 migration/protection.py > protection.tsv
+db() { docker exec -i "$DB_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" "$@"; }
+rights() { db -v apply="$1" -v member_group="$MEMBER_GROUP" -v admin_id="$ADMIN_ID" -v list="$(cat protection.tsv)" < migration/permissions.sql; }
+rights 0
+rights 1
+```
+
+회원은 일반 문서와 틀만 편집하고 이동과 삭제는 할 수 없다. Officer 그룹은 없으면 만들며 학부총학생회 문서의
+편집과 이동만 허용한다. 두 그룹에 있던 다른 규칙은 유지하되 이동과 삭제 허용은 뺀다.
+보호 기록이 하나라도 있는 문서는 건너뛰므로 다시 실행해도 중복되지 않고 관리자가 푼 보호도 되살아나지 않는다.
+대응하는 새 문서가 없는 번호가 있으면 그 번호를 표시하고 멈춘다.
+
+적용 후 Wiki.js를 다시 시작한다. 그룹 규칙을 메모리에 두기 때문이다. Officer 구성원은 확인된 명단으로
+관리 화면에서 추가하며 기존 회원 그룹에도 그대로 둔다. 회원 계정으로 학생회칙을 편집할 수 없고
+Officer 계정으로 보호되지 않은 회의록을 편집할 수 있는지, 문서 정보에 이전한 보호가 표시되는지 확인한다.
+문서 보호는 Next.js에서만 검사하므로 Wiki.js GraphQL을 외부에 공개하지 않는다.
+
+되돌릴 때는 `db -v admin_id="$ADMIN_ID"`로 아래 쿼리를 실행하고 Wiki.js를 다시 시작한다. 새로 만든 Officer 그룹은
+권한 없이 남는다. 기록은 지우지 않으므로 이후 permissions.sql을 다시 실행해도 보호는 추가되지 않는다.
+
+```sql
+BEGIN;
+UPDATE groups g SET permissions=b.permissions,"pageRules"=b."pageRules","updatedAt"=now() FROM mw_group_backup b WHERE b.id=g.id;
+INSERT INTO wiki_protection_log(page_id,author_id,enabled,reason)
+SELECT page_id,:admin_id,false,'보호 이전 취소' FROM (
+  SELECT DISTINCT ON (page_id) * FROM wiki_protection_log ORDER BY page_id,id DESC
+) last WHERE enabled AND reason='기존 위키에서 이전한 보호';
+COMMIT;
+```
+
 ## 전체 미리보기 재검증
 
 로컬 복원본과 미리보기 컨테이너가 실행 중이고 렌더링이 끝난 뒤 프로젝트 루트에서 실행한다.
