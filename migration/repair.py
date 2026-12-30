@@ -45,7 +45,7 @@ MARK=re.compile(r'\[\^(\d+)\]')
 
 def split_notes(s):
     """Returns the body and its trailing footnotes as [(number, text)]."""
-    m=re.search(r'(?:^|\n\n)((?:\[\^\d+\]:(?: .*)?(?:\n+[ \t]+.*)*(?:\n+|\Z))+)\Z',s)
+    m=re.search(r'(?:^|\n\n)((?:\[\^\d+\]:(?: .*)?(?:\n++[ \t]++.*)*(?:\n+|\Z))+)\Z',s)
     if not m: return s,[]
     return s[:m.start()],re.findall(r'(?ms)^\[\^(\d+)\]:(.*?)(?=\n+\[\^\d+\]:|\s*\Z)',m[1])
 
@@ -170,6 +170,10 @@ def check():
     assert '[[문서]]' in body[100003] and '[문서](/docs/문서)' in new
     assert sorted(s[0] for s in skipped)==[100005,100006,100007,100010]
     assert [c['id'] for c in plan(pages,stored,{100002})[0]]==[100002]
+    # A tail that is not all footnotes must be rejected quickly, not after exponential backtracking.
+    many='\n\n'.join(f'[^{n}]: a\n\n    b\n    c' for n in range(1,41))
+    assert split_notes('본문\n\n'+many+'\n\n끝')[1]==[]
+    assert len(split_notes('본문\n\n'+many)[1])==40
     # Footnotes: the first conversion moved them to the last page of a batch and renumbered the marks.
     pages+=[{'id':11,'ns':0,'title':'각주','model':'wikitext','text':'가<ref>하나</ref> 나<ref>둘</ref><br />\n\n다'},
             {'id':12,'ns':0,'title':'받음','model':'wikitext','text':'가 나'}]
