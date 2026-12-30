@@ -40,7 +40,7 @@ def pandoc(text,timeout=12):
 # next heading or leaves a visible backslash. The possessive ?+ and ++ keep breaks inside a paragraph.
 # <br /> shown literally inside <pre> or <nowiki> stays.
 BR=re.compile(r'(<(pre|nowiki|syntaxhighlight|source)\b[^>/]*>.*?</\2>)|'
-              r'(?:[ \t]*<br\b[^<>]*>[ \t]*\n?+)++(?:(?=[ \t]*\n|\s*\Z)|(?<=\n)(?=[=*#:;]|----|\{\|))',re.I|re.S)
+              r'(?:[ \t]*<br\b[^<>]*>[ \t]*\n?+)++(?:(?=[ \t]*\n|\s*\Z)|(?<=\n)(?=[*#:;]|=+[^\n]+=[ \t]*(?:<[^\n]*)?(?:\n|\Z)|----|\{\|))',re.I|re.S)
 def tidy(text): return BR.sub(lambda m:m[1] or '\n',text)
 # ponytail: also trims a "\" before a blank line in code blocks; none of the 6,115 pages has one.
 def trim(markdown): return re.sub(r'(?<!\\)\\(?=\n[ \t]*\n|\Z)','',markdown)
@@ -70,4 +70,5 @@ if __name__=='__main__':
     assert md('[[학생회칙]] [[파일:a.png|섬네일]]')=='[학생회칙](/docs/학생회칙) [[파일:a.png|섬네일]]'
     assert md('{1차집행 : 40,000￦}')=='{1차집행 : 40,000￦}'
     assert tidy('<pre>가<br />\n\n나</pre><br />\n\n다')=='<pre>가<br />\n\n나</pre>\n\n다'
+    assert tidy('가<br />\n= 3이다')=='가<br />\n= 3이다' and tidy('가<br />\n==나== <br />\n다')=='가\n==나== <br />\n다'
     print('ok')

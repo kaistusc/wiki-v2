@@ -102,14 +102,14 @@ def apply_sql(changes):
     return rf"""\set ON_ERROR_STOP on
 BEGIN;
 {GUARD}
-CREATE TABLE IF NOT EXISTS mw_repair_backup(batch text,id int,content text,render text,toc json,PRIMARY KEY(batch,id));
+CREATE TABLE IF NOT EXISTS mw_repair_backup(batch text,id int,content text,render text,toc json,applied text,PRIMARY KEY(batch,id));
 CREATE TEMP TABLE fix(id int PRIMARY KEY,before text,body text);
 {copy((c['id'],md5(c['old']),c['new']) for c in changes)}LOCK TABLE pages IN SHARE ROW EXCLUSIVE MODE;
 -- Only pages that still hold the reviewed text and were never edited here.
 CREATE TEMP TABLE target AS SELECT f.* FROM fix f JOIN pages p USING(id) WHERE md5(p.content)=f.before
  AND NOT {DRAFTED}
  AND NOT {EDITED};
-INSERT INTO mw_repair_backup SELECT :'batch',p.id,p.content,p.render,p.toc FROM pages p JOIN target USING(id);
+INSERT INTO mw_repair_backup SELECT :'batch',p.id,p.content,p.render,p.toc,md5(target.body) FROM pages p JOIN target USING(id);
 -- Parent agenda pages include the original wikitext only while baseline matches the content.
 UPDATE mw_live l SET baseline=md5(t.body) FROM target t WHERE l.id=t.id AND l.baseline=t.before;
 ALTER TABLE pages DISABLE TRIGGER mw_reformat;
@@ -127,7 +127,8 @@ BEGIN;
 CREATE TEMP TABLE fix(id int PRIMARY KEY,after text);
 {copy((c['id'],md5(c['new'])) for c in changes)}LOCK TABLE pages IN SHARE ROW EXCLUSIVE MODE;
 CREATE TEMP TABLE target AS SELECT f.after,b.* FROM fix f JOIN pages p USING(id) JOIN mw_repair_backup b USING(id)
- WHERE b.batch=:'batch' AND md5(p.content)=f.after;
+ WHERE b.batch=:'batch' AND md5(p.content)=f.after
+ AND NOT {EDITED};
 UPDATE mw_live l SET baseline=md5(t.content) FROM target t WHERE l.id=t.id AND l.baseline=t.after;
 ALTER TABLE pages DISABLE TRIGGER mw_reformat;
 UPDATE pages p SET content=t.content,render=t.render,toc=t.toc FROM target t WHERE p.id=t.id;
