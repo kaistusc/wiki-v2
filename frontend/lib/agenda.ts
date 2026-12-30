@@ -45,6 +45,20 @@ export function agendaBody(name: string, now = new Date()) {
   return '- **안건지작성일** ' + date.replaceAll('-', '.') + '\n\n' + forms[name];
 }
 
+// 작성 화면의 제목과 본문. 상위 문서나 양식이 맞지 않으면 빈 화면을 그대로 둔다.
+export function agendaDraft(
+  name: string,
+  parent: string,
+  form: unknown,
+  pages: TemplatePage[],
+  now?: Date
+) {
+  if (typeof form !== 'string') return;
+  const body = agendaBody(form, now);
+  const host = pages.find((p) => p.path === parent);
+  if (body && host) return { title: host.title + '/' + name, body };
+}
+
 type Load = (path: string) => Promise<{ render: string } | null>;
 
 // 하위 안건 문서가 있으면 그 내용, 없으면 작성 버튼, 만들 수 없는 이름이면 빈 문자열.

@@ -35,10 +35,11 @@ export default async function DocsPage({
     redirect?: string;
     thread?: string;
     error?: string;
+    form?: string | string[];
   }>;
 }) {
   const { slug } = await params;
-  const { mode, section, from, redirect: follow, thread, error } = await searchParams;
+  const { mode, section, from, redirect: follow, thread, error, form } = await searchParams;
 
   const safeSlug = slug ?? ['home'];
   const title = titleFromSlug(safeSlug[safeSlug.length - 1]);
@@ -66,7 +67,8 @@ export default async function DocsPage({
     }
 
     if (mode === 'edit') {
-      return <NewPageEditor initialTitle={title} />;
+      const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+      return <NewPageEditor initialTitle={title} parent={parent} form={form} />;
     }
 
     return (

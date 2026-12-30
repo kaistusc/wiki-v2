@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { agendaBody, fillInputboxes } from '../lib/agenda';
+import { agendaBody, agendaDraft, fillInputboxes } from '../lib/agenda';
 import { findDocumentConflict } from '../lib/documentConflict';
 import { childSlug } from '../lib/parseMarkdown';
 import { injectTemplates } from '../lib/templateRenderer';
@@ -97,4 +97,20 @@ void test('새 안건지의 안건 칸은 버튼이나 내용이 된다', async 
     await injectTemplates('<p>{{안건 칸|심의안건1}}</p>', pages, load),
     '<p>예전 틀</p>'
   );
+});
+
+void test('작성 화면은 상위 문서와 양식이 모두 맞을 때만 제목과 본문을 채운다', () => {
+  const now = new Date('2026-12-30T00:00:00Z');
+  assert.deepEqual(agendaDraft('심의안건 1', host.path, '안건 칸', [host], now), {
+    title: host.title + '/심의안건 1',
+    body: agendaBody('안건 칸', now),
+  });
+  for (const [parent, form] of [
+    [host.path, undefined],
+    [host.path, ['안건 칸', '안건 칸']],
+    [host.path, 'constructor'],
+    ['없는-문서', '안건 칸'],
+    ['', '안건 칸'],
+  ] as const)
+    assert.equal(agendaDraft('심의안건1', parent, form, [host]), undefined);
 });
