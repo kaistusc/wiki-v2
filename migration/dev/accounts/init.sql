@@ -4,6 +4,8 @@ BEGIN;
 DO $$ BEGIN IF current_database()<>'participation' OR (SELECT count(*) FROM mw_preview_page)<>6115 THEN RAISE EXCEPTION 'Test clone required'; END IF; END $$;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE ROLE participant_app LOGIN PASSWORD :'app_pass';
+-- The preview clone may already have it from history-source.sql.
+CREATE TABLE IF NOT EXISTS mw_history_backup(id int PRIMARY KEY, content text NOT NULL);
 CREATE TABLE test_accounts(id int PRIMARY KEY REFERENCES users, handle text UNIQUE NOT NULL);
 CREATE TABLE test_blobs(id uuid PRIMARY KEY REFERENCES uploads, data bytea NOT NULL CHECK(octet_length(data) BETWEEN 1 AND 10485760));
 INSERT INTO groups(name,permissions,"pageRules","createdAt","updatedAt")
@@ -17,6 +19,7 @@ GRANT SELECT ON pages,"pageHistory","pageTags",tags,uploads,"userGroups",groups,
 GRANT SELECT(id,name,"isActive","isSystem","createdAt","updatedAt") ON users TO participant_app;
 GRANT INSERT ON uploads,test_blobs TO participant_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO participant_app;
+GRANT SELECT ON mw_preview_revision, mw_history_backup TO participant_app;
 DO $$ DECLARE t text; BEGIN
 FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'wiki\_%' LOOP
  EXECUTE format('ALTER TABLE %I OWNER TO participant_app',t);

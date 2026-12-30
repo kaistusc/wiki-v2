@@ -25,6 +25,7 @@ import {
 } from './organization';
 import { findDocumentConflict } from './documentConflict';
 import { pageAccess, isAdmin, canReadPage, currentUserId } from './pageAccess';
+import { convertedMessage, revisionFormat, type RevisionFormat } from './importedPage';
 import { publicPage, readHistory, readPage, readVersion } from './pageStore';
 import { previewDirectory } from './preview-directory';
 import { pool } from './db';
@@ -151,6 +152,7 @@ export type WikiPageHistoryItem = {
   displayDate?: string;
   displayAuthorId?: number | null;
   displayAuthorName?: string | null;
+  format?: RevisionFormat;
 };
 
 async function getLatestWikiRevisionWithRetry(
@@ -1157,6 +1159,8 @@ export async function readPublishedRevision(pageId: number, versionId: number) {
   );
   const row = rows[0];
   if (!row) return null;
+  // Before the text: if the original wikitext is put back in between, restoring stays blocked.
+  const format = await revisionFormat(pageId, row.next);
   const snapshot = row.next ? await readVersion(pageId, row.next) : current;
   if (!snapshot || snapshot.path.startsWith('__trash__/')) return null;
   return {
@@ -1167,6 +1171,7 @@ export async function readPublishedRevision(pageId: number, versionId: number) {
     path: String(current.path),
     baseVersion: String(current.updatedAt),
     latest: !row.next,
+    format,
     date: new Date(row.created_at ?? row.createdAt).toISOString(),
     summary: row.edit_message as string | null,
   };
@@ -1176,6 +1181,7 @@ export async function restoreRevision(pageId: number, versionId: number, baseVer
   return withPageLocks([pageId], async () => {
     const revision = await readPublishedRevision(pageId, versionId);
     if (!revision || revision.latest) return { error: '복원할 수 없는 판입니다.' };
+    if (revision.format === 'converted') return { error: convertedMessage };
     if (!(await pageAccess(revision.path)).canEdit)
       return { error: '문서를 편집할 권한이 없습니다.' };
     if (revision.baseVersion !== baseVersion)
