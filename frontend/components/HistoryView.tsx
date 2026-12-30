@@ -2,6 +2,9 @@
 import { basePath } from '@/lib/siteMode';
 
 import { useMemo, useState } from 'react';
+import { remark } from 'remark';
+import gfm from 'remark-gfm';
+import html from 'remark-html';
 
 import UserLink from '@/components/UserLink';
 import type { RevisionFormat } from '@/lib/importedPage';
@@ -290,7 +293,12 @@ function VersionPreview({
 
   const pageByTitle = new Map(allPages.map((p) => [p.title, { title: p.title, path: p.path }]));
 
-  const renderedContent = renderWikiLinks(version.content, pageById, pageByTitle);
+  // Same as the permanent link page: Markdown first, then links. remark-html drops unsafe HTML.
+  const renderedContent = renderWikiLinks(
+    String(remark().use(gfm).use(html).processSync(version.content)),
+    pageById,
+    pageByTitle
+  );
 
   return (
     <div className="min-w-0">
