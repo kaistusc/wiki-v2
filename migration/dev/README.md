@@ -50,3 +50,32 @@ docker compose -f compose.yaml -f accounts.yaml up -d --no-deps --force-recreate
 ```
 
 공유 중지는 같은 구성에서 stop gate reader로 처리한다. 운영 위키 컨테이너에는 영향을 주지 않는다.
+
+## 중괄호 글자 유지
+
+Wiki.js의 markdown-it-attrs가 문단 끝의 `{…}`와 `{{틀}}`을 속성으로 보고 지운다. `wikijs/markdown-core.js`는 그 플러그인만 뺀 렌더러이며 읽기 전용으로 마운트한다. `글 {.class}` 문법은 쓸 수 없게 된다. 저장 본문은 바뀌지 않는다.
+
+1. 서버 버전을 확인한다. `2.5.313`이 아니면 적용하지 않는다. 서버 컨테이너에서 꺼낸 renderer.js로 파일을 다시 만들고 이미지 태그도 그 버전으로 바꾼다.
+
+   ```sh
+   cd ~/kai-dev
+   dc() { docker compose -f compose.yaml -f accounts.yaml "$@"; }
+   dc exec -T memberwiki node -p "require('./package.json').version"
+   ```
+
+2. 아래 검사를 적용 전과 후에 실행한다. 적용 전에는 `사라짐`이 나오고 적용 후에는 네 줄 모두 `유지`여야 한다.
+
+   ```sh
+   dc exec -T memberwiki node <<'JS'
+   const r=require('/wiki/server/modules/rendering/markdown-core/renderer.js')
+   const go=input=>r.render.call({config:{allowHTML:true,linkify:true,linebreaks:true,quotes:'English'},children:[],input})
+   ;(async()=>{
+     const cases=['{1차집행 : 40,000￦, 2차집행 : 44,000￦}','글\n{{틀}}','- 가\n\n{{틀}}','| 가 |\n|--|\n| 나 |\n\n{{틀}}']
+     for(const s of cases){const h=await go(s);console.log(h.includes(s.split('\n').pop())?'유지':'사라짐',JSON.stringify(s))}
+   })()
+   JS
+   ```
+
+3. `accounts.yaml`을 백업하고 새 파일과 `markdown-core.js`를 `~/kai-dev`에 둔 뒤 `dc up -d --no-deps --force-recreate memberwiki`를 실행한다. 재시작하는 동안 저장과 로그인이 안 된다.
+
+되돌릴 때는 백업한 `accounts.yaml`로 `memberwiki`를 다시 만든다. 이미 렌더링된 문서는 다시 렌더링해야 바뀐다.
