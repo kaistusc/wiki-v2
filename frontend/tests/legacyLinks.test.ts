@@ -12,6 +12,9 @@ import {
 import { editorToStorage, storageToEditor } from '../lib/wikiLinkTransform';
 import { renderWikiLinks } from '../lib/wikiLinks';
 import { parseNavbox } from '../lib/navbox';
+import { configureLinks, referenceLink } from '../lib/configureLinks';
+import { legacyWikiPath, specialPath } from '../lib/legacyWiki';
+import { readerPages } from '../lib/pageSubset';
 
 const docx = 'VOK 2019년도 하반기 사업 계획서.docx';
 const law = '학부총학생회:동아리연합회칙';
@@ -102,4 +105,51 @@ void test('이름이 겹치는 문서도 편집기를 열고 저장할 때 대�
   assert.match(storageToEditor('|[[wiki:4\\|세칙]]|끝|', ids), /세칙\\\|세칙/);
   const box = parseNavbox(':::둘러보기\n제목: 표\n- 묶음\n  - [[wiki:1#임기|회장]]\n:::', all);
   assert.match(box.design!.fields.at(-1)!.body!, /^\[회장\]\(\/docs\/council#%EC/);
+});
+
+const paths = new Map(pages.map((p) => [p.title, p.path]));
+const write = (title: string) => '/write?title=' + encodeURIComponent(title);
+
+void test('읽기 화면은 파일 문서로 연결하고 분류 표기는 숨긴다', () => {
+  assert.deepEqual(referenceLink(':파일:' + docx + '|계획서', paths), {
+    href: write('파일:' + docx),
+    label: '계획서',
+  });
+  assert.equal(referenceLink('분류:공고', paths)?.href, '');
+  assert.equal(
+    referenceLink(':분류:정보 틀|정보 틀', paths)?.href,
+    '/categories?name=' + encodeURIComponent('정보 틀')
+  );
+  const open = (title: string) => {
+    let href = write(title);
+    const style = { color: '' };
+    const link = {
+      getAttribute: () => href,
+      style,
+      setAttribute: (_: string, value: string) => (href = value),
+      removeAttribute: () => {},
+    };
+    configureLinks({ querySelectorAll: () => [link] } as unknown as HTMLElement, pages);
+    return [decodeURIComponent(href), style.color];
+  };
+  assert.deepEqual(open('파일:' + docx), ['/docs/' + pages[0].path, '#0645ad']);
+  assert.deepEqual(open('Official:동아리연합회칙'), ['/docs/' + law, '#0645ad']);
+  assert.deepEqual(open('학생회칙#제62조(위원회)'), ['/docs/학생회칙#제62조(위원회)', '#0645ad']);
+  assert.deepEqual(open('특수:최근바뀜'), ['/recent', '#0645ad']);
+  assert.equal(open('파일:VOK 2019활동회원명부.xlsx')[1], '#ba0000');
+  const html = '<a href="' + write('학부총:동아리연합회칙') + '">회칙</a>';
+  assert.deepEqual(
+    readerPages(pages, 'x', html).map((p) => p.id),
+    [2]
+  );
+});
+
+void test('옛 주소의 별칭, 영문 이름공간, 대소문자, 특수 문서를 연결한다', () => {
+  const to = (title: string) => decodeURIComponent(legacyWikiPath(title, pages) ?? '');
+  assert.equal(to('Official:동아리연합회칙'), '/docs/' + law);
+  assert.equal(to('File:VOK_2019년도_하반기_사업_계획서.docx'), '/docs/' + pages[0].path);
+  assert.equal(to('official'), '/docs/official');
+  assert.equal(to('특수:최근바뀜'), '/recent');
+  assert.equal(specialPath('특수:버전'), null);
+  assert.equal(to('카이위키:편집 지침'), '');
 });

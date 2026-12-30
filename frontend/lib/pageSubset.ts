@@ -1,4 +1,4 @@
-import { missingDocumentTitle } from './documentLink';
+import { findTitle, missingDocumentTitle } from './documentLink';
 import type { PageInfo } from './organization';
 
 function classified(p: PageInfo) {
@@ -13,10 +13,12 @@ export function navigationPages(pages: PageInfo[]) {
 
 export function readerPages(pages: PageInfo[], path: string, html: string) {
   if (html.includes('[[')) return pages;
-  const linked = new Set<string>();
+  const linked = new Set<PageInfo>();
+  const titles = new Map(pages.map((p) => [p.title.trim().normalize(), p]));
   for (const [, href] of html.matchAll(/href=["'](\/write\?title=[^"']*)["']/g)) {
     const name = missingDocumentTitle(href);
-    if (name) linked.add(name.trim().normalize());
+    const page = name && findTitle(name, titles).page;
+    if (page) linked.add(page);
   }
   return pages.filter(
     (p) =>
@@ -24,6 +26,6 @@ export function readerPages(pages: PageInfo[], path: string, html: string) {
       p.path === path ||
       p.path.startsWith(path + '/') ||
       path.startsWith(p.path + '/') ||
-      linked.has(p.title.trim().normalize())
+      linked.has(p)
   );
 }

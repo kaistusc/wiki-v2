@@ -1,11 +1,22 @@
-import { missingDocumentTitle, parseReference } from './documentLink';
+import { findTitle, missingDocumentTitle, parseReference } from './documentLink';
+import { specialPath } from './legacyWiki';
 import { renderMergedTables } from './tableMerge';
 import type { TemplatePage } from './templateSyntax';
 
 const previewableFile =
   /\.(pdf|jpe?g|png|gif|webp|avif|bmp|ico|txt|json|mp3|wav|ogg|m4a|mp4|webm|m4v)$/i;
 
-function expandReferences(container: HTMLElement) {
+// An empty href marks category membership, which readers do not see.
+export function referenceLink(token: string, paths: Map<string, string>) {
+  const { title, label } = parseReference(token, paths);
+  if (!title) return null;
+  if (!title.startsWith('분류:'))
+    return { href: '/write?title=' + encodeURIComponent(title), label };
+  const visible = token.trim().startsWith(':');
+  return { href: visible ? '/categories?name=' + encodeURIComponent(title.slice(3)) : '', label };
+}
+
+function expandReferences(container: HTMLElement, paths: Map<string, string>) {
   const doc = container.ownerDocument;
   if (!doc) return;
   container.normalize();
@@ -22,14 +33,15 @@ function expandReferences(container: HTMLElement) {
     const fragment = doc.createDocumentFragment();
     let offset = 0;
     for (const match of node.data.matchAll(/\[\[([^\[\]\n]+)\]\]/g)) {
-      const { title, label } = parseReference(match[1]);
-      if (!title) continue;
+      const reference = referenceLink(match[1], paths);
+      if (!reference) continue;
       fragment.append(node.data.slice(offset, match.index));
-      const link = doc.createElement('a');
-      link.setAttribute('href', '/write?title=' + encodeURIComponent(title));
-      link.textContent = label;
-      fragment.append(link);
       offset = match.index + match[0].length;
+      if (!reference.href) continue;
+      const link = doc.createElement('a');
+      link.setAttribute('href', reference.href);
+      link.textContent = reference.label;
+      fragment.append(link);
     }
     if (offset) {
       fragment.append(node.data.slice(offset));
@@ -40,8 +52,8 @@ function expandReferences(container: HTMLElement) {
 
 export function configureLinks(container: HTMLElement, pages: TemplatePage[] = []) {
   if (container.ownerDocument) renderMergedTables(container);
-  expandReferences(container);
-  let paths: Map<string, string> | undefined;
+  const paths = new Map(pages.map((p) => [p.title.trim().normalize('NFC'), p.path]));
+  expandReferences(container, paths);
   for (const link of container.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = link.getAttribute('href')?.trim();
     const title = href && missingDocumentTitle(href);
@@ -52,12 +64,15 @@ export function configureLinks(container: HTMLElement, pages: TemplatePage[] = [
       continue;
     }
     if (title) {
-      paths ??= new Map(pages.map((p) => [p.title.trim().normalize('NFC'), p.path]));
-      const path = paths.get(title.trim().normalize('NFC'));
-      if (path)
-        link.setAttribute('href', '/docs/' + path.split('/').map(encodeURIComponent).join('/'));
+      const { page: path, hash } = findTitle(title, paths);
+      const target = path
+        ? '/docs/' +
+          path.split('/').map(encodeURIComponent).join('/') +
+          (hash && '#' + encodeURIComponent(hash))
+        : specialPath(title);
+      if (target) link.setAttribute('href', target);
       link.style.textDecoration = 'none';
-      link.style.color = path ? '#0645ad' : '#ba0000';
+      link.style.color = target ? '#0645ad' : '#ba0000';
       link.removeAttribute('target');
       continue;
     }
