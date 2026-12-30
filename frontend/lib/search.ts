@@ -40,7 +40,7 @@ export async function searchBodies(query: string, ids: number[], bodyOnly = fals
 export function excerpt(content: string, terms: string[], pageById: PageById) {
   const text = storageToEditor(content.replace('<!-- wiki:empty-category -->', ''), pageById)
     .replace(/\[\[(?:wiki|missing):\d*\|?/g, '[[')
-    .replace(/\[((?:\\.|[^\]\\])*)\]\(\/(?:docs\/|write\?title=)[^\s()]*\)/g, '$1')
+    .replace(/\[((?:\\.|[^[\]\\]){0,300})\]\(\/(?:docs\/|write\?title=)[^\s()]*\)/g, '$1')
     .replace(/\s+/g, ' ');
   const lower = text.toLowerCase();
   const found = terms.map((t) => lower.indexOf(t.toLowerCase())).filter((at) => at >= 0);

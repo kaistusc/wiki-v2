@@ -83,3 +83,11 @@ void test('발췌는 링크를 제목으로 바꾸고 번호와 볼 수 없는 �
     );
   assert.equal(excerpt('가'.repeat(115) + '[[wiki:7]]', [], pages), '가'.repeat(115));
 });
+
+void test('an excerpt of many open brackets does not stall the server', () => {
+  const start = performance.now();
+  excerpt('['.repeat(30000), ['x'], new Map());
+  excerpt('[a\\'.repeat(10000), ['x'], new Map());
+  assert.ok(performance.now() - start < 300);
+  assert.equal(excerpt('[총학](/docs/a) 소개', ['총학'], new Map()), '총학 소개');
+});
