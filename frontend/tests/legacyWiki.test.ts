@@ -70,5 +70,6 @@ test('옛 파일 주소에서 이름을 얻는다', () => {
     null
   );
   assert.equal(legacyFileName(['0', '0a']), null);
+  assert.equal(legacyFileName(['0', '0a', 'a\0.png']), null);
   assert.equal(legacyFileName(['..', '..', 'passwd']), null);
 });

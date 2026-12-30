@@ -63,5 +63,5 @@ export function legacyTarget(path: string, query: URLSearchParams): LegacyTarget
 export function legacyFileName(parts: string[]) {
   const [first, second, name, ...rest] = parts[0] === 'thumb' ? parts.slice(1, -1) : parts;
   const hashed = /^[0-9a-f]$/.test(first ?? '') && /^[0-9a-f]{2}$/.test(second ?? '');
-  return hashed && name && !rest.length ? name : null;
+  return hashed && name && !name.includes('\0') && !rest.length ? name : null;
 }

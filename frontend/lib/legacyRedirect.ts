@@ -9,7 +9,7 @@ import {
 } from './legacyWiki';
 import { pageDirectory } from './pageDirectory';
 
-const search = (query: string) => '/search?q=' + encodeURIComponent(query);
+const search = (query: string) => '/search?q=' + encodeURIComponent(query.replaceAll('\0', ''));
 
 // Hidden and missing pages must give the same answer, so only listed pages are used.
 export async function legacyLocation(target: LegacyTarget): Promise<string> {
