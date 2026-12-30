@@ -16,7 +16,7 @@ DO $$ BEGIN
    WHERE h.content IS DISTINCT FROM coalesce(p.body,'')) THEN
    RAISE EXCEPTION 'History rows do not hold the previous revision';
  END IF;
- IF EXISTS(SELECT FROM mw_rev WHERE hidden=0 AND raw='' AND body<>'') THEN RAISE EXCEPTION 'Original text is missing'; END IF;
+ IF EXISTS(SELECT FROM mw_rev JOIN mw_page USING(pid) WHERE model='wikitext' AND hidden=0 AND raw='' AND body<>'') THEN RAISE EXCEPTION 'Original text is missing'; END IF;
 END $$;
 -- The last line (rid 0) holds the row count and a checksum of all rows.
 COPY (

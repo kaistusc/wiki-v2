@@ -21,6 +21,7 @@ q -d rehearsal < ../frontend/prisma/schema.sql 2>/dev/null
 
 # Page 10: three revisions; the latest one (rid 3) has the oldest date and rid 7 comes before rid 5.
 # Page 11: hidden second revision. Page 12: escapes, a blank revision, text equal to its Markdown. Page 13: stays Markdown.
+# Page 14: a module whose first revision is blank; its body is still fenced.
 {
 sed -n '/^CREATE TABLE mw_account/,/^CREATE TABLE mw_rev/p' rehearse.py
 cat <<'SQL'
@@ -29,11 +30,17 @@ CREATE TABLE mw_file(id uuid primary key,name text,stored text,size int,mime tex
 INSERT INTO mw_account VALUES(1,'가',NULL,true,NULL),(2,'나',NULL,true,NULL);
 INSERT INTO mw_actor VALUES(1,1),(2,2);
 INSERT INTO mw_page SELECT i,0,'문서'||i,'p'||i,l,false,'wikitext','h'||i FROM (VALUES(10,3),(11,22),(12,33),(13,41),(298,51)) v(i,l);
+INSERT INTO mw_page VALUES(14,828,'모듈:빈','p14',61,false,'Scribunto','h14');
 INSERT INTO mw_rev SELECT rid,pid,a,'2020-01-0'||d||'T00:00:00.000Z',false,hidden,length(raw),'요약'||rid,raw,CASE WHEN hidden<>0 THEN '비공개 판본' ELSE coalesce(body,'# '||raw) END FROM (VALUES
  (7,10,1,2,0,'=하나=',NULL),(5,10,2,3,0,'=둘=',NULL),(3,10,1,1,0,'=셋=',NULL),
  (20,11,1,1,0,'첫째',NULL),(21,11,2,2,1,'',NULL),(22,11,1,3,0,'셋째',NULL),
  (30,12,1,1,0,E'\t탭 C:\\new\\N \\\r\n\\.\n끝\\','x'),(31,12,2,2,0,'',''),(32,12,1,3,0,'같은 글자','같은 글자'),(33,12,2,4,0,'마지막',NULL),
  (40,13,1,1,0,'가',NULL),(41,13,2,2,0,'나',NULL),
+ (60,14,1,1,0,'','~~~text
+
+~~~'),(61,14,2,2,0,'x','~~~text
+x
+~~~'),
  (50,298,1,1,0,'옛 회칙',NULL),(51,298,2,2,0,'회칙',NULL)) v(rid,pid,a,d,hidden,raw,body);
 SQL
 } | q -d rehearsal
@@ -47,8 +54,8 @@ INSERT INTO mw_preview_revision SELECT rid,CASE WHEN "pageId"=298 THEN vid ELSE 
 UPDATE "pageHistory" SET id=id+100000,"pageId"="pageId"+100000 WHERE "pageId"<>298;
 UPDATE pages SET id=id+100000 WHERE id<>298;
 CREATE TABLE mw_draft_backup(id int PRIMARY KEY,content text);
-INSERT INTO mw_draft_backup SELECT id,content FROM pages WHERE id<>100013;
-UPDATE pages SET content=substr(content,3) WHERE id<>100013;
+INSERT INTO mw_draft_backup SELECT id,content FROM pages WHERE id NOT IN (100013,100014);
+UPDATE pages SET content=substr(content,3) WHERE id NOT IN (100013,100014);
 -- An edit made after the move: Wiki.js saves the current text as a new row.
 INSERT INTO "pageHistory"(id,"pageId",path,hash,title,content,"contentType","createdAt","versionDate",action,"authorId","editorKey","localeCode")
  SELECT 200000,id,path,hash,title,content,"contentType",now()::text,"updatedAt",'updated',"authorId","editorKey","localeCode" FROM pages WHERE id=100010;
@@ -67,9 +74,9 @@ shown() { q -d participation -c "SELECT string_agg(original||'='||body,' ' ORDER
 bash history-source.sh export > "$tmp/data"
 same 'before' "$(shown 100010)" '7=# =하나= 5=# =둘= 3==셋= 0==넷='
 before=$(state)
-same 'apply=0' "$(load apply 0 | tail -2)" $'6|0|1|1|0\nNothing was changed. Use apply=1 to save.'
+same 'apply=0' "$(load apply 0 | tail -2)" $'6|0|2|1|0\nNothing was changed. Use apply=1 to save.'
 # The README passes a path relative to the caller.
-same 'relative path' "$(cd "$tmp" && bash "$OLDPWD/history-source.sh" apply data | q -v apply=0 -d participation | tail -2 | head -1)" '6|0|1|1|0'
+same 'relative path' "$(cd "$tmp" && bash "$OLDPWD/history-source.sh" apply data | q -v apply=0 -d participation | tail -2 | head -1)" '6|0|2|1|0'
 same 'apply=0 saves nothing' "$(state)" "$before"
 
 # A file cut anywhere must not be applied.
@@ -84,7 +91,7 @@ same 'missing line' "$(load apply 1 "$tmp/cut" 2>&1 | grep -o 'Source file is in
 bash history-source.sh apply "$tmp/data" | sed '/^COMMIT;$/,$d' | q -v apply=1 -d participation >/dev/null 2>&1 || true
 same 'cut files save nothing' "$(state)" "$before"
 
-same 'apply=1' "$(load apply 1 | tail -1)" '6|0|1|1|0'
+same 'apply=1' "$(load apply 1 | tail -1)" '6|0|2|1|0'
 same 'three revisions' "$(shown 100010)" '7==하나= 5==둘= 3==셋= 0==넷='
 same 'hidden revision' "$(shown 100011)" '20=첫째 21=비공개 판본 22=셋째'
 same 'Markdown page' "$(shown 100013)" '40=# 가 41=# 나'
@@ -94,14 +101,14 @@ same 'escapes' "$(q -d participation -c 'SELECT h.content=r.raw FROM "pageHistor
 same 'only content changed' "$(q -d participation -c "SELECT count(*) FROM \"pageHistory\" h JOIN start s USING(id) WHERE to_jsonb(h)-'content'<>to_jsonb(s)-'content'")" 0
 same 'app may read' "$(q -d participation -c "SELECT has_table_privilege('participant_app','mw_history_backup','SELECT'),has_table_privilege('participant_app','mw_history_backup','UPDATE')")" 't|f'
 after=$(state)
-same 'second run' "$(load apply 1 | tail -1)" '0|6|1|1|0'
+same 'second run' "$(load apply 1 | tail -1)" '0|6|2|1|0'
 same 'second run saves nothing' "$(state)" "$after"
 
 # Undo leaves a row that someone changed in the meantime.
 q -d participation -c "UPDATE \"pageHistory\" SET content='고침' WHERE id=(SELECT target FROM mw_preview_revision WHERE original=51)"
 same 'undo' "$(load undo 1 | tail -1)" '5|1'
 same 'undo result' "$(q -d participation -c 'SELECT string_agg(m.original::text,$$ $$) FROM "pageHistory" h JOIN start s USING(id) LEFT JOIN mw_preview_revision m ON m.target=h.id WHERE h.content<>s.content')" 51
-same 'apply after undo' "$(load apply 1 | tail -1)" '5|1|1|1|0'
+same 'apply after undo' "$(load apply 1 | tail -1)" '5|1|2|1|0'
 
 # A rehearsal DB whose original text was cleared must stop the export.
 q -d rehearsal -c "UPDATE mw_rev SET raw='' WHERE rid=7"

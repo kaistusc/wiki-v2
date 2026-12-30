@@ -186,6 +186,7 @@ SELECT body FROM (
 
 되돌릴 때는 같은 파일로 undo를 실행한다. 우리가 넣은 글이 그대로인 판만 예전 값으로 돌리고(`restored`) 나머지는
 백업과 함께 둔다(`kept`). apply=0으로 먼저 수를 볼 수 있고, 되돌린 뒤 다시 적용할 수 있다.
+undo를 실행하는 동안은 문서 편집을 멈춘다.
 
 ```bash
 bash migration/history-source.sh undo history-source.tsv | db -v apply=1
