@@ -12,6 +12,8 @@ export async function POST(req: Request) {
   if (process.env.NEXT_PUBLIC_KAI_DEV === '1')
     return (await import('@/lib/testUpload')).testUpload(req);
   try {
+    const author = await currentUserId();
+    if (!author) return NextResponse.json({ error: '로그인이 필요합니다.' }, { status: 401 });
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
 
@@ -25,7 +27,6 @@ export async function POST(req: Request) {
       .slice(0, 200);
     if (root && !(await canUpdateFile(root)))
       return NextResponse.json({ error: '권한이 없습니다.' }, { status: 403 });
-    const author = await currentUserId();
     await ensureFiles();
     const buffer = Buffer.from(await file.arrayBuffer());
     const requested = path.extname(file.name).toLowerCase();
