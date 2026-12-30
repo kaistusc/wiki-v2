@@ -9,3 +9,12 @@ assert.equal(toc[0].anchor,'#kai-전문')
 const video=convert('{{#evu:<a rel="nofollow" class="external free" href="https://www.youtube.com/watch?v=test%7Cdimensions=300}}">link}}</a>',new Map(),new Map())
 assert.match(video.html,/href="https:\/\/www.youtube.com\/watch\?v=test"/)
 assert.doesNotMatch(video.html,/evu|dimensions/)
+const files=new Map([['지도.png',{id:'f1',url:'/uploads/mw/a.png',type:'image/png'}]])
+const figure=(cls,type,size,cap='')=>convert(`<figure class="${cls}" typeof="mw:Error ${type}"><a href="/index.php?title=파일:지도.png&action=edit&redlink=1" class="new"><span class="mw-file-element mw-broken-media" ${size}>파일:지도.png</span></a><figcaption>${cap}</figcaption></figure>`,new Map(),files).html
+assert.match(figure('mw-default-size','mw:File/Thumb','data-width="180"','설명'),/<figure class="wiki-image wiki-image-thumb wiki-image-right" style="max-width:300px">.*<figcaption class="wiki-image-caption">설명/)
+assert.match(figure('mw-halign-left','mw:File/Thumb','data-width="120"'),/wiki-image-left" style="max-width:120px"/)
+assert.match(figure('mw-halign-none','mw:File/Thumb','data-width="562" data-height="562"'),/wiki-image-none" style="max-width:562px".*max-height:562px/)
+assert.match(figure('','mw:File/Thumb','data-width="1" data-height="1"'),/max-width:300px/)
+assert.doesNotMatch(figure('mw-default-size mw-halign-center','mw:File',''),/max-width:300px/)
+// 프레임없음의 설명은 MediaWiki에서도 보이지 않는다
+assert.doesNotMatch(figure('mw-default-size','mw:File/Frameless','data-width="180"','숨는설명'),/숨는설명|wiki-image-thumb/)

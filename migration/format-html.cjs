@@ -35,6 +35,26 @@ function convert(input,paths,files){
         if(prop==='vertical-align'&&/^(top|middle|bottom)$/.test(value))styles.push(prop+':'+value)
         if(prop==='font-weight'&&/^(bold|[4-8]00)$/.test(value))styles.push(prop+':'+value)
       }
+      let maxHeight=0
+      if(n.isFile){
+        const kind=a.typeof.match(/mw:File\/(\w+)/)?.[1]
+        const framed=kind==='Thumb'||kind==='Frame'
+        const sizeOf=x=>x.attrs?.some(k=>k.name==='data-width'||k.name==='data-height')?x:(x.childNodes||[]).map(sizeOf).find(Boolean)
+        const data=Object.fromEntries((sizeOf(n)?.attrs||[]).map(x=>[x.name,x.value]))
+        // mw-default-size의 data-width는 MediaWiki 기본값(180)이라 쓰지 않는다
+        const size=k=>!/(?:^| )mw-default-size(?: |$)/.test(a.class||'')&&/^\d{1,4}$/.test(data[k])?Number(data[k]):0
+        let width=size('data-width');maxHeight=size('data-height')
+        if((kind==='Thumb'||kind==='Frameless')&&width<16&&maxHeight<16){width=300;maxHeight=0}
+        const position=cls.find(c=>c.startsWith('mw-halign-'))?.slice(10)||(a.class?.split(/\s+/).includes('mw-halign-none')?'none':framed?'right':'')
+        const names=[...cls,'wiki-image',framed&&'wiki-image-thumb',position&&'wiki-image-'+position].filter(Boolean)
+        n.attrs=n.attrs.filter(x=>x.name!=='class')
+        n.attrs.unshift({name:'class',value:names.join(' ')})
+        if(width)styles.push('max-width:'+width+'px')
+        // 설명은 섬네일·프레임에만 보인다
+        n.childNodes=n.childNodes.filter(x=>x.tagName!=='figcaption'||framed&&(asText(x).trim()||x.childNodes.some(c=>c.tagName)))
+        for(const x of n.childNodes)if(x.tagName==='figcaption')x.isCaption=true
+      }
+      if(n.isCaption){n.attrs=n.attrs.filter(x=>x.name!=='class');put('class','wiki-image-caption')}
       if(styles.length)put('style',styles.join(';'))
       if(n.tagName==='a'&&a.href){
         const h=a.href.trim()
@@ -65,6 +85,10 @@ function convert(input,paths,files){
         if(href)toc.push({title:asText(n).trim(),anchor:'#'+href,children:[]})
       }
       clean(n)
+      if(maxHeight){
+        const image=x=>x.tagName==='img'?x:(x.childNodes||[]).map(image).find(Boolean)
+        image(n)?.attrs.push({name:'style',value:'max-height:'+maxHeight+'px'})
+      }
       return [n]
     })
   }
