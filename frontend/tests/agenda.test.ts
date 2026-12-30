@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { agendaBody, agendaDraft, fillInputboxes } from '../lib/agenda';
+import { agendaBody, agendaDraft, agendaSlot, fillInputboxes } from '../lib/agenda';
 import { findDocumentConflict } from '../lib/documentConflict';
 import { childSlug } from '../lib/parseMarkdown';
 import { injectTemplates } from '../lib/templateRenderer';
@@ -113,4 +113,95 @@ void test('작성 화면은 상위 문서와 양식이 모두 맞을 때만 제�
     ['', '안건 칸'],
   ] as const)
     assert.equal(agendaDraft('심의안건1', parent, form, [host]), undefined);
+});
+
+const short = { title: '안건지', path: '가위원회/안건지' };
+const hrefPath = (html: string) =>
+  decodeURIComponent(html.match(/href="\/docs\/([^"?]+)\?/)?.[1] ?? '');
+
+void test('버튼 주소는 작성 화면에서 그대로 저장했을 때의 주소와 같다', async () => {
+  for (const parent of [host, short]) {
+    const button = hrefPath(
+      await agendaSlot(parent, '심의안건 1', '안건 칸', [], async () => null)
+    );
+    const draft = agendaDraft('심의안건 1', parent.path, '안건 칸', [parent]);
+    assert.equal(button, parent.path + '/심의안건-1');
+    assert.equal(parent.path + '/' + childSlug(draft?.title ?? '', parent.path), button);
+  }
+  assert.equal(agendaDraft('a', short.path, '안건 칸', [short])?.title, 'a');
+});
+
+void test('제목이 같아도 다른 상위 문서의 안건은 끼워 넣지 않는다', async () => {
+  const other = { title: '안건지/a', path: '나위원회/안건지/a' };
+  const load = async () => ({ render: '남의 안건' });
+  assert.match(await agendaSlot(short, 'a', '안건 칸', [short, other], load), /a 작성하기/);
+  const own = { title: '안건지/a', path: short.path + '/옮긴-이름' };
+  assert.equal(await agendaSlot(short, 'a', '안건 칸', [short, own], load), '남의 안건');
+});
+
+void test('안건 칸에도 호출 제한과 캐시가 있다', async () => {
+  const slot = (name: string | number) => '{{안건 칸|' + name + '}} ';
+  const kids = Array.from({ length: 1000 }, (_, i) => ({
+    title: '안건지/' + i,
+    path: short.path + '/' + i,
+  }));
+  let loads = 0;
+  const run = async (body: string, pages: (typeof short)[], child = 'x') => {
+    loads = 0;
+    const load = async () => (loads++, { render: child });
+    return injectTemplates('<p>' + body + '</p>', pages, load, undefined, short.path);
+  };
+  const many = kids.map((_, i) => slot(i)).join('');
+  assert.match(await run(many, [short, ...kids]), /\[틀 호출 제한: 틀:안건 칸\]/);
+  assert.equal(loads, 200);
+  await run(slot(0).repeat(1000), [short, ...kids]);
+  assert.equal(loads, 1);
+  // 6단계로 겹쳐도 안건 안의 안건 칸은 펼치지 않는다.
+  const deep = [1, 2, 3, 4, 5, 6].map((k) => ({
+    title: short.title + '/a'.repeat(k),
+    path: short.path + '/a'.repeat(k),
+  }));
+  const body = '<p>' + slot('a').repeat(8) + '</p>';
+  assert.match(await run(slot('a').repeat(8), [short, ...deep], body), /\{\{안건 칸\|a\}\}/);
+  assert.equal(loads, 1);
+  // 하위 문서의 틀 호출도 같은 200번 안에서 센다.
+  const template = { title: '틀:t', path: '틀:t' };
+  const nested = await run(many, [short, template, ...kids], '<p>{{t}} {{t}}</p>');
+  assert.equal(nested.match(/작성하기/g), null);
+  assert.ok(loads <= 201 && loads > 60, String(loads));
+});
+
+void test('끼운 문서의 각주는 fn 모양을 유지한다', async () => {
+  const load = async () => ({
+    render:
+      '<a href="#fn1" id="fnref1" aria-describedby="footnote-label">1</a>' +
+      '<h2 id="footnote-label">각주</h2><li id="fn1"><a href="#fnref1:1">b</a></li>',
+  });
+  const html = await agendaSlot(host, '심의안건1', '안건 칸', [host, child], load);
+  assert.match(
+    html,
+    /href="#fn1-심의안건1" id="fnref1-심의안건1" aria-describedby="심의안건1-footnote-label"/
+  );
+  assert.match(html, /<li id="fn1-심의안건1"><a href="#fnref1:1-심의안건1">/);
+});
+
+void test('inputbox는 다른 태그를 넘어가지 않는다', async () => {
+  const html = '<pre>&lt;inputbox&gt;\nx</pre><p>중요한 내용</p>' + box(child.title, '틀:안건 칸');
+  const out = await fillInputboxes(html, host, [host], async () => null);
+  assert.match(out, /^<pre>&lt;inputbox&gt;\nx<\/pre><p>중요한 내용<\/p>/);
+  assert.match(out, /작성하기/);
+});
+
+void test('예결산과 재인준 양식의 제목에는 원래 양식처럼 연도가 붙는다', () => {
+  const headings = (name: string) => agendaBody(name)?.match(/^## .+$/gm);
+  assert.deepEqual(
+    headings('예결산 심의 안건 칸'),
+    ['사업계획서', '예산안', '사업보고서', '결산'].map((t) => '## (20YY년도) (0분기) ' + t)
+  );
+  assert.deepEqual(headings('특별기구 재인준 안건 칸'), [
+    ...['결산', '예산안', '활동보고서', '활동계획서', '회원명부'].map(
+      (t) => '## (연도) (학기) ' + t
+    ),
+    '## 자치규칙',
+  ]);
 });

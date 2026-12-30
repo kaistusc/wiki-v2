@@ -1,6 +1,6 @@
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 
-import { agendaSlot, isAgendaForm } from './agenda';
+import { agendaBudget, agendaSlot, isAgendaForm, once } from './agenda';
 import { dynamicList } from './dynamicList';
 import { escapeHtml } from './escapeHtml';
 import { parseNavbox } from './navbox';
@@ -16,21 +16,22 @@ export async function injectTemplates(
   pages: TemplatePage[],
   load: (path: string) => Promise<{ render: string; content?: string } | null>,
   actions?: (title: string, path: string, visual: boolean) => Promise<string>,
-  context = ''
+  context = '',
+  outer?: ReturnType<typeof agendaBudget> // 안건 칸에 끼운 하위 문서를 그릴 때만 넘긴다.
 ) {
   if (!html || !/\{\{|\(\*/.test(html)) return html || '';
   const paths = new Map(
     pages.filter((p) => p.title.startsWith('틀:')).map((p) => [templateTitle(p.title), p.path])
   );
   const host = pages.find((p) => p.path === context);
-  const cache = new Map<string, ReturnType<typeof load>>();
-  let remaining = 200;
+  const budget = outer ?? agendaBudget();
+  const cache = budget.templates;
 
-  async function loadAgenda(path: string) {
+  const loadAgenda = once(async (path) => {
     const child = await load(path);
     if (!child || child.render.startsWith('<div class="kai-import">')) return child;
-    return { render: await injectTemplates(child.render, pages, load, undefined, path) };
-  }
+    return { render: await injectTemplates(child.render, pages, load, undefined, path, budget) };
+  }, budget.slots);
 
   // Work on text nodes only. Arguments cannot change HTML attributes or create tags.
   async function expand(
@@ -77,6 +78,15 @@ export async function injectTemplates(
         const form = match.title.slice('틀:'.length);
         const name = match.args.get('1');
         if (host && name && isAgendaForm(form)) {
+          // 안건 안의 안건 칸은 펼치지 않는다.
+          if (outer) {
+            children.push({ ...node, value: match.raw });
+            continue;
+          }
+          if (--budget.remaining < 0) {
+            children.push({ ...node, value: '[틀 호출 제한: ' + match.title + ']' });
+            continue;
+          }
           const slot = await agendaSlot(host, name, form, pages, loadAgenda);
           if (slot) {
             const proposer = match.args.get('안건발의자') ?? match.args.get('발의자');
@@ -113,7 +123,7 @@ export async function injectTemplates(
           children.push(link);
           continue;
         }
-        if (stack.includes(path) || stack.length >= 10 || --remaining < 0) {
+        if (stack.includes(path) || stack.length >= 10 || --budget.remaining < 0) {
           children.push({ ...node, value: '[틀 호출 제한: ' + match.title + ']' });
           continue;
         }
@@ -126,7 +136,9 @@ export async function injectTemplates(
         const visual = readDesign(page.content);
         const design = visual ?? parseNavbox(page.content, pages).design;
         const fragment = parseFragment(
-          design ? renderDesign(design, readValues(match.args), 'call' + remaining) : page.render
+          design
+            ? renderDesign(design, readValues(match.args), 'call' + budget.remaining)
+            : page.render
         );
         await expand(fragment, [...stack, path], design ? undefined : match);
         const first = fragment.childNodes[0];

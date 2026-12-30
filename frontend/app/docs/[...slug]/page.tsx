@@ -3,7 +3,7 @@ import { previewLinks } from '@/lib/preview-links';
 import { redirect } from 'next/navigation';
 
 import { importedFileId } from '@/lib/files';
-import { fillInputboxes } from '@/lib/agenda';
+import { agendaBudget, fillInputboxes } from '@/lib/agenda';
 import { redirectId } from '@/lib/references';
 import { pageAccess } from '@/lib/pageAccess';
 import { templateActions, withTemplateActions } from '@/lib/templateActions';
@@ -162,11 +162,12 @@ export default async function DocsPage({
     ? (readDesign(page.content) ?? parseNavbox(page.content, allPages).design)
     : undefined;
   // 옮겨 온 안건지의 <inputbox>에 끼워 넣을 하위 문서. 새로 쓴 문서라면 틀까지 펼친다.
+  const budget = agendaBudget();
   async function loadChild(target: string) {
     const child = await getWikiPage(target);
     if (!child || child.render?.startsWith('<div class="kai-import">')) return child;
     return {
-      render: await injectTemplates(child.render, allPages, getWikiPage, undefined, target),
+      render: await injectTemplates(child.render, allPages, getWikiPage, undefined, target, budget),
     };
   }
   const rendered =

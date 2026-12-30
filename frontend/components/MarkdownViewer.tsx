@@ -83,9 +83,10 @@ export default function MarkdownViewer({ content, pages, editSections, version }
     const show = (event: Event) => {
       const link = reference(event);
       if (!link || link.closest('.footnotes')) return;
-      const number = link.hash.match(/^#fn(\d+)$/)?.[1];
-      if (!number) return;
-      const note = container.querySelector<HTMLElement>(`#fn${number}`);
+      // 끼워 넣은 안건의 각주는 fn1-<안건 이름> 모양이다.
+      const [, id, number] = link.getAttribute('href')?.match(/^#(fn(\d+)(?:-.*)?)$/) ?? [];
+      if (!id) return;
+      const note = container.querySelector<HTMLElement>('#' + CSS.escape(id));
       if (!note) return;
 
       keepOpen();
@@ -118,7 +119,7 @@ export default function MarkdownViewer({ content, pages, editSections, version }
     const handleClick = (e: MouseEvent) => {
       const link = e.target instanceof Element ? e.target.closest('a') : null;
       const href = link?.getAttribute('href');
-      if (!href || !/^#fnref\d+(?::\d+)?$/.test(href)) return;
+      if (!href || !/^#fnref\d+(?::\d+)?(?:-.*)?$/.test(href)) return;
 
       const targetEl = document.getElementById(href.slice(1));
       if (targetEl) {
