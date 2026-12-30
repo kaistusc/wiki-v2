@@ -9,7 +9,7 @@ PostgreSQL 스키마만 복제한다. 기존 사용자나 문서가 있는 DB에
 
 백업 폴더에서 SHA256SUMS를 확인하고 원본 MariaDB에 wiki.sql.gz를 복원한 다음
 audit-mediawiki.sql로 통계를 대조한다. 프로젝트 루트에서 다음 명령을 실행한다.
-Python 3과 Pandoc이 필요하다. PANDOC 환경 변수로 실행 경로를 지정할 수 있다.
+Python 3.11 이상과 Pandoc이 필요하다. PANDOC 환경 변수로 실행 경로를 지정할 수 있다.
 
 ```bash
 backup="$HOME/wiki-migration-data/migration-20261222T004451Z-n3eCYN"

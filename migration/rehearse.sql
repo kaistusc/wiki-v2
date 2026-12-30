@@ -16,7 +16,7 @@ INSERT INTO users(id,name,email,"providerKey","isActive","isSystem","isVerified"
  SELECT id,name,'mw-'||id||'@example.invalid','local',false,id>=1000000,false,
  coalesce(registration,'2026-12-22T00:44:51.000Z'),coalesce(registration,'2026-12-22T00:44:51.000Z'),'en','markdown' FROM mw_identity;
 CREATE TEMP TABLE edits AS
- SELECT r.*,CASE WHEN hidden<>0 THEN 2000000 ELSE coalesce(uid,1000000+aid) END AS author
+ SELECT r.*,CASE WHEN (hidden&4)<>0 THEN 2000000 ELSE coalesce(uid,1000000+aid) END AS author
  FROM mw_rev r JOIN mw_actor ON aid=actor;
 CREATE TEMP TABLE ordered AS
  SELECT e.*,row_number() over w as num,first_value(author) over w as creator,first_value(stamp) over w as firstdate,
