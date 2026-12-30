@@ -363,7 +363,7 @@ async function getWikiRevisionMetas(pageId: number): Promise<
 
 async function updateWikiPageWithPath(...args: Parameters<typeof persistPage>) {
   const [id, title, , path] = args;
-  const current = (await getPageContentById(id)).data?.pages?.single;
+  const current = await readPage(id);
   if (!current) throw new Error('문서를 찾을 수 없습니다.');
   if (
     current.title.startsWith('틀:') ||
@@ -737,7 +737,7 @@ async function createWikiPage(
 type PathMove = { id: number; from: string; to: string };
 
 async function movePage({ id, from, to }: PathMove) {
-  const current = (await getPageContentById(id)).data?.pages?.single;
+  const current = await readPage(id);
   if (current?.path !== from) throw new Error('문서 경로가 변경되었습니다. 다시 확인해 주세요.');
   const response = await gql(
     `mutation MovePage($id: Int!, $path: String!) {
@@ -812,7 +812,7 @@ async function saveRenamedPage(
       await movePage(move);
       completed.push(move);
     }
-    const current = (await getPageContentById(destination.id)).data?.pages?.single;
+    const current = await readPage(destination.id);
     if (current?.path !== destination.path || !(await pageAccess(destination.path)).canEdit)
       throw new Error('대상 문서의 경로나 권한이 변경되었습니다.');
     await updateWikiPageWithPath(
@@ -840,7 +840,8 @@ async function saveRenamedPage(
   }
 }
 
-// Every write reads its page here, so hidden pages open only to those canReadPage allows.
+// Every write first reads its page here, so hidden pages open only to those canReadPage allows.
+// Later steps use readPage: a move may put the page outside the member's own area.
 // Not exported: everything exported from this 'use server' file is callable by visitors.
 async function getPageContentById(id: number) {
   return { data: { pages: { single: (await canReadPage(id)) ? await readPage(id) : undefined } } };

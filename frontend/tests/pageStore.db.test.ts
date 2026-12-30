@@ -78,6 +78,10 @@ before(async () => {
     const { query, variables: v } = JSON.parse(String(init?.body));
     if (query.includes('profile'))
       return Response.json({ data: { users: { profile: { id: user, name: '', email: '' } } } });
+    if (/^\s*mutation MovePage\(/.test(query)) {
+      await admin.query('UPDATE pages SET path=$2 WHERE id=$1', [v.id, v.path]);
+      return Response.json({ data: { pages: { move: { responseResult: { succeeded: true } } } } });
+    }
     assert.match(query, /^\s*mutation UpdatePage\(/, 'reads must not go through Wiki.js');
     sent.push(v.content);
     const { rows } = await admin.query('SELECT * FROM pages WHERE id=$1', [v.id]);
@@ -246,6 +250,29 @@ void test('a member with only write:pages cannot read, overwrite or publish hidd
   assert.deepEqual(sent, []);
   user = manager;
   assert.ok('success' in (await changeMembership(draft, 'store-draft', ['공개'], [])));
+});
+
+void test('a hidden page moved outside its manager area is still saved completely', async () => {
+  const rule = (path: string, roles: string[]) => ({
+    match: 'START',
+    path,
+    roles,
+    locales: ['en'],
+  });
+  await admin.query('UPDATE groups SET "pageRules"=$2 WHERE id=$1', [
+    manager,
+    JSON.stringify([
+      rule('', ['read:pages', 'write:pages']),
+      rule('store-secret', ['read:pages', 'write:pages', 'manage:pages']),
+    ]),
+  ]);
+  user = manager;
+  const options = { sourceId: secret, sourcePath: 'store-secret', baseVersion: stamp(3) };
+  assert.deepEqual(await saveDocument('outside-store', '', '옮김', options), {
+    path: 'outside-store',
+  });
+  const page = await readPage(secret);
+  assert.deepEqual([page?.path, page?.content], ['outside-store', '옮김']);
 });
 
 void test('category history hides the titles of trashed and private pages', async () => {
