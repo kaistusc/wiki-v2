@@ -3,15 +3,15 @@
   display: flow-root;
   overflow-wrap: anywhere;
 }
-.wiki-prose .kai-import :is(ol, ul):not(.navbox *, .infobox *, .gallery) {
+.wiki-prose .kai-import :is(ol, ul):not(.navbox *, .infobox *, .gallery, .hlist, .hlist *) {
   margin-block: 0.35em;
   padding-inline-start: 1.8em;
   list-style-type: disc;
 }
-.wiki-prose .kai-import ol:not(.navbox *, .infobox *) {
+.wiki-prose .kai-import ol:not(.navbox *, .infobox *, .hlist, .hlist *) {
   list-style-type: decimal;
 }
-.wiki-prose .kai-import p:not(table *, .wiki-pdf-source) {
+.wiki-prose .kai-import p:not(table *, .wiki-pdf-source, .thumbcaption *, .gallerytext *) {
   margin-block: 0.65em;
 }
 .wiki-prose .kai-import dd {

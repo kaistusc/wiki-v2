@@ -47,7 +47,7 @@ export default function TableOfContents({ content }: { content: string }) {
   if (toc.length < 4) return null;
 
   return (
-    <div className="lg:sticky lg:top-4 border border-[#A3A9B1] bg-[#F8F9FA] p-3 text-sm rounded-sm w-1/2 lg:w-auto max-h-[calc(100vh-2rem)] overflow-y-auto">
+    <div className="lg:sticky lg:top-4 border border-[#A3A9B1] bg-[#F8F9FA] p-3 text-sm rounded-sm w-1/2 lg:w-auto max-h-[calc(100vh-2rem)] flex flex-col">
       <div className="flex justify-between items-center mb-2">
         <span className="font-bold text-center w-full">목차</span>
         <button
@@ -59,7 +59,7 @@ export default function TableOfContents({ content }: { content: string }) {
       </div>
 
       {isOpen && (
-        <ul className="list-none m-0 pl-1">
+        <ul className="list-none m-0 pl-1 min-h-0 overflow-y-auto wrap-anywhere">
           {toc.map((item, index) => (
             <li
               key={index}
