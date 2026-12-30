@@ -17,4 +17,7 @@ same(str_contains($table, '<tr><td>강의명</td><td>&lt;script&gt;x&lt;/script&
 same(str_contains($table, '<tr><td>학과</td><td></td><td></td><td></td></tr>'), true);
 same(tagHtml('templatedata', '{깨짐', [], $wiki), '');
 same(tagHtml('templatedata', '{"params":{}}', [], $wiki), '');
+same(tagHtml('math', "a\n* b\n  c", [], $wiki), '<code>a * b c</code>');
+same(tagHtml('syntaxhighlight', "a\n\n* b", [], $wiki), "<pre>a\n\n* b</pre>");
+same(str_contains(tagHtml('templatedata', '{"params":{"a":{"description":"b\n* c\n\n d"}}}', [], $wiki), '<td>b * c d</td>'), true);
 echo "ok\n";

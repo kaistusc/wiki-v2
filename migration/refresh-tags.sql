@@ -4,7 +4,7 @@ BEGIN;
 CREATE TEMP TABLE found ON COMMIT DROP AS
 SELECT p.id, p.title FROM pages p JOIN mw_live l USING(id)
 WHERE render LIKE '<div class="kai-import">%' AND (
-  render ~ '&lt;(templatedata|mapframe|maplink|math|imagemap|syntaxhighlight)[ &/]'
+  render ~* '&lt;(templatedata|mapframe|maplink|math|imagemap|syntaxhighlight)[\s&/]'
   OR render ~ '>파일:[^<]+\.svg<');
 SELECT id, title FROM found ORDER BY id;
 SELECT count(*) AS total FROM found;

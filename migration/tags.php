@@ -3,6 +3,8 @@
 // $wiki turns wikitext into HTML. inputbox stays as text because the frontend handles it.
 function tagHtml(string $tag, ?string $body, array $attrs, callable $wiki): string {
     $esc = static fn($s) => htmlspecialchars(is_scalar($s) ? (string)$s : '',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
+    // The parser would turn a new line that starts with *, # or : into a list.
+    $line = static fn($s) => preg_replace('/\s+/u',' ',$esc($s));
     $body = trim($body ?? '',"\n");
     switch ($tag) {
         case 'mapframe':
@@ -16,7 +18,7 @@ function tagHtml(string $tag, ?string $body, array $attrs, callable $wiki): stri
             return $wiki("[https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=$zoom/$lat/$lon 지도에서 보기]");
         case 'math':
             $body = trim($body);
-            return $body === '\cdot' ? '·' : '<code>'.$esc($body).'</code>';
+            return $body === '\cdot' ? '·' : '<code>'.$line($body).'</code>';
         case 'syntaxhighlight':
             return '<pre>'.$esc($body).'</pre>';
         case 'templatedata':
@@ -26,7 +28,7 @@ function tagHtml(string $tag, ?string $body, array $attrs, callable $wiki): stri
             foreach ($params as $name => $param) {
                 $text = $param['description'] ?? '';
                 if (is_array($text)) $text = $text['ko'] ?? '';
-                $html .= '<tr><td>'.$esc($name).'</td><td>'.$esc($text).'</td><td>'.$esc($param['type'] ?? '').'</td><td>'
+                $html .= '<tr><td>'.$line($name).'</td><td>'.$line($text).'</td><td>'.$line($param['type'] ?? '').'</td><td>'
                     .(($param['required'] ?? false) === true ? '필수' : '').'</td></tr>';
             }
             return $html.'</tbody></table>';
@@ -36,7 +38,12 @@ function tagHtml(string $tag, ?string $body, array $attrs, callable $wiki): stri
 
 function registerTags($parser): void {
     foreach (['templatedata','mapframe','maplink','math','syntaxhighlight','imagemap'] as $tag) {
-        $parser->setHook($tag,static fn($body,$attrs,$parser,$frame) =>
-            tagHtml($tag,$body,$attrs,static fn($text) => $parser->recursiveTagParse($text,$frame)));
+        $parser->setHook($tag,static function ($body,$attrs,$parser,$frame) use ($tag) {
+            // {{#tag:}} passes placeholders for nowiki and other tags. Restore nowiki text and drop the rest.
+            $strip = $parser->getStripState();
+            $plain = static fn($s) => $strip->killMarkers($strip->replaceNoWikis((string)$s,
+                static fn($text) => html_entity_decode($text,ENT_QUOTES | ENT_HTML5,'UTF-8')));
+            return tagHtml($tag,$plain($body),array_map($plain,$attrs),static fn($text) => $parser->recursiveTagParse($text,$frame));
+        });
     }
 }
