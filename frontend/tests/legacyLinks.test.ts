@@ -288,3 +288,11 @@ void test('둘러보기 틀에 직접 적은 콜론 제목은 있는 문서로 �
   );
   assert.ok(box.design!.fields.at(-1)!.body!.includes(encodeURIComponent(pages[2].title)));
 });
+
+void test('a very long reference is not split at every #', () => {
+  const titles = new Map([['a', 1]]);
+  const start = performance.now();
+  assert.equal(findTitle('a' + '#a'.repeat(15000), titles).page, undefined);
+  assert.ok(performance.now() - start < 100);
+  assert.equal(findTitle('a#' + '절'.repeat(300), titles).page, 1);
+});

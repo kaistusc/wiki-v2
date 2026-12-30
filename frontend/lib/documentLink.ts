@@ -114,6 +114,8 @@ export function wikiTitle(text: string) {
 // A title may contain # itself, so the longest name is tried first.
 function sectionSplits(raw: string) {
   const splits = [{ name: raw, hash: '' }];
+  // Titles hold at most 255 characters. Splitting a huge reference at every # would exhaust memory.
+  if (raw.length > 1000) return splits;
   for (let at = raw.lastIndexOf('#'); at > 0; at = raw.lastIndexOf('#', at - 1)) {
     const hash = raw
       .slice(at + 1)
