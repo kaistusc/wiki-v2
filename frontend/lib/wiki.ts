@@ -173,7 +173,7 @@ async function getLatestWikiRevisionWithRetry(
 }
 
 // 메타 정보를 포함하여 변경사항을 저장
-export async function saveWikiRevisionMeta({
+async function saveWikiRevisionMeta({
   pageId,
   versionId,
   authorId,
@@ -307,7 +307,7 @@ async function waitForRevisionAfterUpdate({
   return null;
 }
 
-export async function getWikiRevisionMetas(pageId: number): Promise<
+async function getWikiRevisionMetas(pageId: number): Promise<
   {
     pageId: number;
     versionId: number;
@@ -840,9 +840,10 @@ async function saveRenamedPage(
   }
 }
 
-// Not exported: this file is 'use server' and the page may be private or trashed.
+// Every write reads its page here, so hidden pages open only to those canReadPage allows.
+// Not exported: everything exported from this 'use server' file is callable by visitors.
 async function getPageContentById(id: number) {
-  return { data: { pages: { single: await readPage(id) } } };
+  return { data: { pages: { single: (await canReadPage(id)) ? await readPage(id) : undefined } } };
 }
 
 export async function deleteWikiPage(pageId: number) {
@@ -1144,7 +1145,6 @@ async function changeMembershipLocked(id: number, path: string, add: string[], r
 export async function readPublishedRevision(pageId: number, versionId: number) {
   if (![pageId, versionId].every((n) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647))
     return null;
-  if (!(await canReadPage(pageId))) return null;
   const current = (await getPageContentById(pageId)).data?.pages?.single;
   if (!current || current.path.startsWith('__trash__/')) return null;
   const { rows } = await pool.query(

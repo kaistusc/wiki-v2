@@ -1,6 +1,7 @@
 import { pool } from './db';
 import { pageCategory } from './organization';
 import { currentUserId } from './pageAccess';
+import { publicPage } from './pageStore';
 import type { WikiPageHistoryItem } from './wiki';
 
 let ready: Promise<void> | undefined;
@@ -58,6 +59,7 @@ export async function categoryHistory(pageId: number): Promise<WikiPageHistoryIt
   const { rows } = await pool.query(
     `
     SELECT h.id,h.created_at,h.author_id,u.name,h.message FROM wiki_category_history h
+    JOIN pages p ON p.id=h.source_id AND ${publicPage}
     LEFT JOIN users u ON u.id=h.author_id
     WHERE h.category_id=$1 OR (h.category_id IS NULL AND h.category_name=$2)
     ORDER BY h.created_at DESC,h.id DESC`,

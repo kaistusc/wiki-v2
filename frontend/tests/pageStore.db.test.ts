@@ -12,8 +12,10 @@ import { Pool } from 'pg';
 import { databaseConfig, pool } from '../lib/db';
 import { devMode } from '../lib/siteMode';
 import { canReadPage } from '../lib/pageAccess';
+import { categoryHistory, ensureCategoryHistory } from '../lib/categoryHistory';
 import { publicPageId, readHistory, readPage, readVersion } from '../lib/pageStore';
 import {
+  changeMembership,
   checkPageWasDeleted,
   deletedLogPages,
   fetchAllPages,
@@ -38,7 +40,9 @@ let user: number | null = null;
 const sent: string[] = [];
 
 async function cleanup() {
+  await ensureCategoryHistory();
   for (const sql of [
+    `DELETE FROM wiki_category_history WHERE source_id>${base}`,
     `DELETE FROM wiki_revision_meta WHERE page_id>${base}`,
     `DELETE FROM "pageHistory" WHERE "pageId">${base}`,
     `DELETE FROM pages WHERE id>${base}`,
@@ -224,6 +228,38 @@ void test('a member with only write:pages can save, restore and see the new revi
     path: 'store-test',
   });
   assert.deepEqual(sent, ['넷', '하나']);
+});
+
+void test('a member with only write:pages cannot read, overwrite or publish hidden pages', async () => {
+  user = writer;
+  for (const [id, path] of [
+    [secret, 'store-secret'],
+    [draft, 'store-draft'],
+  ] as const) {
+    for (const baseVersion of ['x', stamp(3)]) {
+      const options = { sourceId: id, sourcePath: path, baseVersion };
+      const saved = await saveDocument('제목', '', '덮어씀', options);
+      assert.deepEqual(Object.keys(saved), ['error']);
+    }
+    assert.ok('error' in (await changeMembership(id, path, ['공개'], [])));
+  }
+  assert.deepEqual(sent, []);
+  user = manager;
+  assert.ok('success' in (await changeMembership(draft, 'store-draft', ['공개'], [])));
+});
+
+void test('category history hides the titles of trashed and private pages', async () => {
+  await ensureCategoryHistory();
+  await admin.query("UPDATE pages SET title='분류:store' WHERE id=$1", [moved]);
+  for (const id of [plain, trash, secret])
+    await admin.query(
+      `INSERT INTO wiki_category_history(category_id,category_name,source_id,message) VALUES($1,'store',$2,$3)`,
+      [moved, id, String(id - base)]
+    );
+  assert.deepEqual(
+    (await categoryHistory(moved)).map((h) => h.editMessage),
+    ['1']
+  );
 });
 
 void test('lists hide trash from readers and the public log stays open', async () => {
