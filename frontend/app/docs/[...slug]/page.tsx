@@ -3,7 +3,6 @@ import { previewLinks } from '@/lib/preview-links';
 import { redirect } from 'next/navigation';
 
 import { importedFileId } from '@/lib/files';
-import { agendaBudget, fillInputboxes } from '@/lib/agenda';
 import { redirectId } from '@/lib/references';
 import { pageAccess } from '@/lib/pageAccess';
 import { templateActions, withTemplateActions } from '@/lib/templateActions';
@@ -14,6 +13,7 @@ import { readerPages } from '@/lib/pageSubset';
 import { checkPageWasDeleted, getWikiPage } from '@/lib/wiki';
 import { titleFromSlug } from '@/lib/parseMarkdown';
 import { parseNavbox } from '@/lib/navbox';
+import { agendaBudget, fillInputboxes } from '@/lib/agenda';
 import { readDesign, renderDesign } from '@/lib/visualTemplate';
 import { injectTemplates } from '@/lib/templateRenderer';
 import WikiError from '@/components/Wikierror';
