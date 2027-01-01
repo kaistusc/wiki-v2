@@ -9,7 +9,7 @@ BEGIN;
 CREATE TEMP TABLE src(pid int,raw text,baseline text);
 COPY src FROM STDIN;
 SQL
-docker exec kaiwiki-rehearsal psql -XqAt -U postgres -d rehearsal -c "COPY (SELECT p.pid,r.raw,md5(w.content) FROM mw_page p JOIN mw_rev r ON r.rid=p.latest JOIN pages w ON w.id=p.pid WHERE p.model='wikitext' AND r.hidden=0 AND NOT p.redirect AND p.ns IN(0,4,6,10,12,14,100)) TO STDOUT"
+docker exec kaiwiki-rehearsal psql -XqAt -U postgres -d rehearsal -c "COPY (SELECT p.pid,r.raw,md5(w.content) FROM mw_page p JOIN mw_rev r ON r.rid=p.latest JOIN pages w ON w.id=p.pid WHERE p.model='wikitext' AND (r.hidden&1)=0 AND NOT p.redirect AND p.ns IN(0,4,6,10,12,14,100)) TO STDOUT"
 printf '\\.\n'
 cat <<'SQL'
 CREATE TEMP TABLE refs(pid int,tid int);

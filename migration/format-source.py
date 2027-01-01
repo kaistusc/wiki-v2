@@ -5,7 +5,7 @@ from xml.sax.saxutils import escape
 def rows():
     query="""select json_build_array(p.pid,p.ns,p.title,p.model,r.raw,p.redirect)
       from mw_page p join mw_rev r on r.rid=p.latest
-      where r.hidden=0 and (p.model='wikitext' or p.model='Scribunto')
+      where (r.hidden&1)=0 and (p.model='wikitext' or p.model='Scribunto')
       and p.ns in (0,4,6,10,12,14,100,828) order by p.pid"""
     data = subprocess.check_output(['docker','exec','kaiwiki-rehearsal','psql','-XqAt','-U','postgres','-d','rehearsal','-c',query])
     for line in data.split(b'\n'):

@@ -1,10 +1,10 @@
 """Local rehearsal only. Target must be an empty, schema-only Wiki.js clone."""
-import hashlib, json, re, subprocess as sp, sys, os, uuid, tarfile, tempfile, unicodedata
+import hashlib, json, re, subprocess as sp, sys, os, uuid, tarfile, tempfile
 from pathlib import Path
 from collections import Counter
+from wikitext import copy_line, norm, page_path, pandoc, protect, restore, tidy, to_markdown, trim
 
 backup = Path(sys.argv[1]).resolve()
-pandoc = os.getenv('PANDOC','pandoc')
 target = ['docker','exec','-i','kaiwiki-rehearsal','psql','-Xq','-v','ON_ERROR_STOP=1','-U','postgres','-d','rehearsal']
 def source(fields, tables):
     sql = 'SELECT JSON_ARRAY('+fields+') FROM '+tables
@@ -15,14 +15,11 @@ def source(fields, tables):
 def dump(name, rows):
     print('COPY '+name+' FROM STDIN;',file=out)
     for row in rows:
-        print('\t'.join(r'\N' if v is None else str(v).replace('\\','\\\\').replace('\n',r'\n').replace('\r',r'\r').replace('\t',r'\t') for v in row),file=out)
+        print(copy_line(row),file=out)
     print(r'\.',file=out)
 
 def stamp(t):
     return "date_format("+t+",'%Y-%m-%dT%H:%i:%s.000Z')"
-
-def norm(s):
-    return unicodedata.normalize('NFC',s.replace('_',' ').strip())
 
 def file_rows():
     files=source("img_name,img_size,img_sha1,img_major_mime,img_minor_mime,img_actor,"+stamp('img_timestamp'),"image")
@@ -70,48 +67,34 @@ paths={}
 used=set()
 for pid,n,title,latest,redirect,model in source('page_id,page_namespace,page_title,page_latest,page_is_redirect,page_content_model','page order by page_id'):
     title=(ns[n]+':' if ns[n] else '')+norm(title)
-    path='/'.join(re.sub(r'[^\w:-]+','-',part.lower()).strip('-') or 'mw' for part in title.split('/'))
-    if path in used or len(path)>240 or path in ('allpages','wanted','_new'): path='mw-page/'+str(pid)
-    while path in used: path+='-x'
-    used.add(path)
+    path=page_path(title,pid,used)
     paths[title]=path
     pages.append((pid,n,title,path,latest,redirect,model,hashlib.sha1(('en|'+path+'|').encode()).hexdigest()))
 retry = sys.argv[-1]=='retry'
 rev=[] if retry else source('rev_id,rev_page,rev_actor,'+stamp('rev_timestamp')+''',rev_minor_edit,rev_deleted,rev_len,
-if(rev_deleted,null,comment_text),if(rev_deleted,null,hex(old_text))''',
+if(rev_deleted&2,null,comment_text),if(rev_deleted&1,null,hex(old_text))''',
 '''revision join slots on slot_revision_id=rev_id join slot_roles on role_id=slot_role_id and role_name='main'
  join content on content_id=slot_content_id join text on old_id=substring(content_address,4)
  join comment on comment_id=rev_comment_id order by rev_page,rev_timestamp,rev_id''')
 models={p[0]:p[6] for p in pages}
 stats=Counter()
-def protect(m):
-    value=m.group()
-    if value.startswith('[['):
-        key,_,label=value[2:-2].partition('|')
-        name=norm(key.split('#')[0].lstrip(':'))
-        if name in paths and not name.startswith(('파일:','분류:')) and '#' not in key:
-            value='['+(label or key)+'](/docs/'+paths[name]+')'
-    token='KAIMWTOKEN'+str(len(tokens))+'END'
-    tokens[token]=value
-    return token
-
 def convert(rows):
-    global tokens
     tokens={}
     batch=[]
     for r in rows:
         raw=bytes.fromhex(r[-1]).decode() if r[-1] else ''
         r[-1]=raw
-        if r[5]: r.append('비공개 판본')
+        if r[5]&1: r.append('비공개 판본')
         elif models[r[1]]!='wikitext': r.append('~~~text\n'+raw+'\n~~~')
+        # Pandoc collects footnotes at the end of its input, which would be another page of the batch.
+        elif '<ref' in raw.lower(): r.append(to_markdown(raw,paths) or raw)
         else:
             batch.append(r)
     if not batch: return
     sep='KAIWIKIBREAK'+uuid.uuid4().hex
-    texts=[re.sub(r'\[\[[^\[\]\n]*\]\]|\{\{|\}\}',protect,r[-1]) for r in batch]
+    texts=[protect(tidy(r[-1]),paths,tokens) for r in batch]
     try:
-        result=sp.run([pandoc,'-f','mediawiki','-t','gfm','--wrap=none'],input=('\n\n'+sep+'\n\n').join(texts),text=True,capture_output=True,timeout=12,check=True)
-        parts=result.stdout.split(sep)
+        parts=pandoc(('\n\n'+sep+'\n\n').join(texts)).split(sep)
         if len(parts)!=len(batch): raise ValueError()
     except (ValueError,sp.CalledProcessError,sp.TimeoutExpired):
         parts=['']*len(batch)
@@ -120,30 +103,15 @@ def convert(rows):
             stats['fallback']+=1
             r.append(r[-1])
         else:
-            r.append(re.sub('KAIMWTOKEN[0-9]+END',lambda m:tokens.get(m.group(),m.group()),part.strip()))
+            r.append(trim(restore(part.strip(),tokens)))
 if retry:
     from concurrent.futures import ThreadPoolExecutor
-    import threading
-    local=threading.local()
     def single(row):
         rid,raw=row.split('|')
-        raw=bytes.fromhex(raw).decode()
-        local.tokens={}
-        marker=uuid.uuid4().hex
-        def encode(m):
-            key=marker+str(len(local.tokens))+'END'
-            local.tokens[key]=m.group()
-            return key
-        text=re.sub(r'\[\[[^\[\]\n]*\]\]|\{\{|\}\}',encode,raw)
-        try:
-            body=sp.run([pandoc,'-f','mediawiki','-t','gfm','--wrap=none'],input=text,text=True,capture_output=True,timeout=5,check=True).stdout.strip()
-        except (sp.CalledProcessError,sp.TimeoutExpired):
-            return rid,None
-        if any(body.count(k)!=1 for k in local.tokens): return rid,None
-        body=re.sub(marker+'[0-9]+END',lambda m:local.tokens[m.group()],body)
-        return rid,body or None
+        # No paths: links stay as [[...]], as before.
+        return rid,to_markdown(bytes.fromhex(raw).decode(),{}) or None
     query="""SELECT rid,encode(convert_to(raw,'UTF8'),'hex') FROM mw_rev JOIN mw_page USING(pid)
-      WHERE model='wikitext' AND hidden=0 AND raw=body AND raw ~ '[{}<>]|^==|^#|^\\*|\\[\\['"""
+      WHERE model='wikitext' AND (hidden&1)=0 AND raw=body AND raw ~ '[{}<>]|^==|^#|^\\*|\\[\\['"""
     candidates=sp.check_output(target+['-Atc',query],text=True).splitlines()
     print('Review candidates',len(candidates),flush=True)
     with ThreadPoolExecutor(4) as pool, tempfile.TemporaryFile(mode='w+') as out:

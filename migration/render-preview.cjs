@@ -1,8 +1,8 @@
-// Run on stdin in kai-preview-wiki only. Use its configured renderer modules.
+// Run on stdin in kai-preview-wiki or memberwiki only. Use its configured renderer modules.
 const path = require('path')
 const _ = require('lodash')
 const cheerio = require('cheerio')
-if (process.env.DB_NAME !== 'preview' || process.env.DB_HOST !== 'kai-preview-db') throw Error('Wrong database')
+if (!['preview@kai-preview-db','participation@memberdb'].includes(process.env.DB_NAME+'@'+process.env.DB_HOST)) throw Error('Wrong database')
 global.WIKI = {
   ROOTPATH:process.cwd(), SERVERPATH:path.resolve('server'), IS_MASTER:false, IS_DEBUG:false,
   INSTANCE_ID:'local-preview', Error:require('./server/helpers/error'), configSvc:require('./server/core/config')
