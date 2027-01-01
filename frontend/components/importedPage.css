@@ -3,6 +3,20 @@
   display: flow-root;
   overflow-wrap: anywhere;
 }
+.wiki-prose .kai-import :is(ol, ul):not(.navbox *, .infobox *, .gallery, .hlist, .hlist *) {
+  margin-block: 0.35em;
+  padding-inline-start: 1.8em;
+  list-style-type: disc;
+}
+.wiki-prose .kai-import ol:not(.navbox *, .infobox *, .hlist, .hlist *) {
+  list-style-type: decimal;
+}
+.wiki-prose .kai-import p:not(table *, .wiki-pdf-source, .thumbcaption *, .gallerytext *) {
+  margin-block: 0.65em;
+}
+.wiki-prose .kai-import dd {
+  margin-inline-start: 1.6em;
+}
 .wiki-prose .kai-import :is(h1, h2, h3, h4) {
   clear: none;
   scroll-margin-top: 1rem;
@@ -67,8 +81,16 @@
   height: auto;
   max-width: 100%;
 }
-.wiki-prose .kai-import .wikitable {
+.wiki-prose .kai-import .wikitable:where(:not(.infobox, .navbox, .navbox *)) {
+  display: block;
+  width: fit-content;
   max-width: 100%;
+  overflow-x: auto;
+}
+.wiki-prose .kai-import .wikitable:where(:not(.navbox, .navbox *)) :is(th, td) {
+  overflow-wrap: break-word;
+  word-break: keep-all;
+  padding: 0.3em 0.5em;
 }
 .wiki-prose .kai-import .mw-halign-center img {
   margin-inline: auto;
@@ -82,8 +104,23 @@
   .wiki-prose .kai-import .navbox .navbox-group {
     width: 4.5rem;
   }
-  .wiki-prose .kai-import .wikitable {
-    display: block;
-    overflow-x: auto;
+}
+/* 정보상자가 있는 문서는 목차를 본문 위로 올려 표가 쓸 너비를 확보한다. */
+@media (min-width: 1024px) and (max-width: 1799px) {
+  .document-columns:has(.kai-import .infobox) {
+    flex-direction: column;
+  }
+  .document-columns:has(.kai-import .infobox) > article {
+    order: 3;
+    flex: none;
+    width: 100%;
+  }
+  .document-columns:has(.kai-import .infobox) > aside:not(.document-side) {
+    order: 1;
+    width: 20rem;
+  }
+  .document-columns:has(.kai-import .infobox) > aside:not(.document-side) > div {
+    position: static;
+    max-height: 20rem;
   }
 }

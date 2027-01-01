@@ -103,8 +103,19 @@ body {
   list-style-type: disc;
 }
 
+.wiki-prose li > ul:where(:not(.navbox *, .infobox *, .vt-row *)) {
+  list-style-type: disc;
+  padding-inline-start: 1.8em;
+  margin-block: 0.35em;
+}
+
 .wiki-prose > :is(ol, ul) > li + li {
   margin-top: 0.35em;
+}
+
+/* :where로 우선순위를 낮춰 각주, 틀 동작, 첨부 링크 색이 이긴다. */
+.wiki-prose :where(a[href]:not(.toc-anchor)) {
+  color: #0645ad;
 }
 
 .wiki-prose sup a,
