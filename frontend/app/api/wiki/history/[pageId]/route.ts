@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { categoryHistory } from '@/lib/categoryHistory';
+import { revisionFormats } from '@/lib/importedPage';
 import { canReadPage } from '@/lib/pageAccess';
 import { readHistory } from '@/lib/pageStore';
 
@@ -23,7 +24,13 @@ export async function GET(_req: Request, { params }: RouteContext) {
       return NextResponse.json({ message: 'Page not found' }, { status: 404 });
     }
 
-    const trail = await readHistory(parsedPageId);
+    const items = await readHistory(parsedPageId);
+    // Newest first: the text of each revision is in the row listed just before it.
+    const formats = await revisionFormats(
+      parsedPageId,
+      items.map((_, i) => items[i - 1]?.versionId ?? null)
+    );
+    const trail = items.map((item, i) => ({ ...item, format: formats[i] }));
 
     const categoryChanges = await categoryHistory(parsedPageId);
     return NextResponse.json({

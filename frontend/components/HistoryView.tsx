@@ -2,8 +2,12 @@
 import { basePath } from '@/lib/siteMode';
 
 import { useMemo, useState } from 'react';
+import { remark } from 'remark';
+import gfm from 'remark-gfm';
+import html from 'remark-html';
 
 import UserLink from '@/components/UserLink';
+import type { RevisionFormat } from '@/lib/importedPage';
 import type { WikiPageHistory } from '@/lib/wiki';
 import { renderWikiLinks } from '@/lib/wikiLinks';
 
@@ -11,6 +15,7 @@ import Link from './WikiLink';
 import { usePagePermissions } from './PagePermissions';
 import MarkdownViewer from './MarkdownViewer';
 import VersionDiffView from './VersionDiffView';
+import WikitextSource from './WikitextSource';
 
 type WikiPageSummary = {
   id: number;
@@ -46,6 +51,7 @@ type WikiPageVersion = {
   versionDate: string;
   editMessage?: string | null;
   historyIndex: number;
+  format?: RevisionFormat;
 };
 
 type HistoryItemWithDisplay = WikiPageHistory['trail'][number] & {
@@ -73,6 +79,7 @@ type DiffVersion = {
   authorName: string | null;
   editMessage?: string | null;
   content: string;
+  format?: RevisionFormat;
   previousVersion?: DiffNavigationTarget | null;
   nextVersion?: DiffNavigationTarget | null;
 };
@@ -286,7 +293,12 @@ function VersionPreview({
 
   const pageByTitle = new Map(allPages.map((p) => [p.title, { title: p.title, path: p.path }]));
 
-  const renderedContent = renderWikiLinks(version.content, pageById, pageByTitle);
+  // Same as the permanent link page: Markdown first, then links. remark-html drops unsafe HTML.
+  const renderedContent = renderWikiLinks(
+    String(remark().use(gfm).use(html).processSync(version.content)),
+    pageById,
+    pageByTitle
+  );
 
   return (
     <div className="min-w-0">
@@ -398,7 +410,11 @@ function VersionPreview({
 
       <div className="flex flex-col gap-8 lg:flex-row">
         <article className="order-2 min-w-0 flex-1 prose prose-slate max-w-none text-gray-800 leading-relaxed text-[16px] lg:order-1">
-          <MarkdownViewer pages={allPages} content={renderedContent} />
+          {version.format === 'wikitext' ? (
+            <WikitextSource content={version.content} />
+          ) : (
+            <MarkdownViewer pages={allPages} content={renderedContent} />
+          )}
         </article>
       </div>
     </div>
@@ -521,6 +537,7 @@ export default function HistoryView({
             getDisplayDate(clickedItem) ?? currentPage.updatedAt ?? new Date().toISOString(),
           editMessage: clickedItem.editMessage ?? null,
           historyIndex: index,
+          format: clickedItem.format,
         });
 
         return;
@@ -550,6 +567,7 @@ export default function HistoryView({
         authorName: getDisplayAuthorName(clickedItem),
         editMessage: clickedItem.editMessage ?? null,
         historyIndex: index,
+        format: clickedItem.format,
       });
     } catch (error) {
       console.error('Failed to open version', error);
@@ -576,6 +594,7 @@ export default function HistoryView({
       versionDate: getDisplayDate(item),
       authorName: getDisplayAuthorName(item),
       editMessage: item.editMessage ?? null,
+      format: item.format,
       previousVersion: getPreviousVersionTarget(history, index),
       nextVersion: getNextVersionTarget(history, index),
     };
@@ -715,20 +734,28 @@ export default function HistoryView({
 
   if (diffVersions) {
     return (
-      <VersionDiffView
-        pageTitle={pageTitle}
-        oldVersion={diffVersions.oldVersion}
-        newVersion={diffVersions.newVersion}
-        allPages={allPages}
-        onBack={() => setDiffVersions(null)}
-        onOpenVersion={handleOpenVersionFromDiff}
-        onMoveOlderSide={(target) => {
-          void handleMoveOlderSideFromDiff(target);
-        }}
-        onMoveNewerSide={(target) => {
-          void handleMoveNewerSideFromDiff(target);
-        }}
-      />
+      <>
+        {(diffVersions.oldVersion.format === 'wikitext') !==
+          (diffVersions.newVersion.format === 'wikitext') && (
+          <p className="mb-2 text-sm text-gray-600">
+            두 판의 저장 형식이 달라 내용이 같아도 바뀐 것으로 보일 수 있습니다.
+          </p>
+        )}
+        <VersionDiffView
+          pageTitle={pageTitle}
+          oldVersion={diffVersions.oldVersion}
+          newVersion={diffVersions.newVersion}
+          allPages={allPages}
+          onBack={() => setDiffVersions(null)}
+          onOpenVersion={handleOpenVersionFromDiff}
+          onMoveOlderSide={(target) => {
+            void handleMoveOlderSideFromDiff(target);
+          }}
+          onMoveNewerSide={(target) => {
+            void handleMoveNewerSideFromDiff(target);
+          }}
+        />
+      </>
     );
   }
 
@@ -888,6 +915,12 @@ export default function HistoryView({
             총 {history.total}개의 편집 기록
             {hasActiveFilter ? ` 중 ${filteredEntries.length}개 표시` : ''}
           </p>
+          {permissions?.canEdit &&
+            history.trail.some((item, i) => i && item.format === 'converted') && (
+              <p className="mb-2 text-sm text-gray-600">
+                옮겨 오면서 형식이 바뀐 판은 아직 되돌릴 수 없어 ‘복원 검토’를 표시하지 않습니다.
+              </p>
+            )}
 
           {filteredEntries.length === 0 ? (
             <div className="py-8 text-sm text-gray-500">조건에 맞는 편집 기록이 없습니다.</div>
@@ -998,7 +1031,7 @@ export default function HistoryView({
                         >
                           고유 링크
                         </Link>
-                        {!isLatest && permissions?.canEdit && (
+                        {!isLatest && permissions?.canEdit && item.format !== 'converted' && (
                           <Link
                             prefetch={false}
                             className="wiki-section-action"

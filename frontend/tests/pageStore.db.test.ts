@@ -11,6 +11,7 @@ import { Pool } from 'pg';
 
 import { databaseConfig, pool } from '../lib/db';
 import { devMode } from '../lib/siteMode';
+import { revisionFormat, revisionFormats } from '../lib/importedPage';
 import { canReadPage } from '../lib/pageAccess';
 import { categoryHistory, ensureCategoryHistory } from '../lib/categoryHistory';
 import { publicPageId, readHistory, readPage, readVersion } from '../lib/pageStore';
@@ -287,6 +288,57 @@ void test('category history hides the titles of trashed and private pages', asyn
     (await categoryHistory(moved)).map((h) => h.editMessage),
     ['1']
   );
+});
+
+void test('an imported revision is restored only in the format of the page', async () => {
+  const tables = ['mw_draft_backup', 'mw_preview_revision', 'mw_history_backup'];
+  await admin.query(`CREATE TABLE IF NOT EXISTS mw_draft_backup(id int PRIMARY KEY,content text);
+    CREATE TABLE IF NOT EXISTS mw_preview_revision(original int PRIMARY KEY,target int UNIQUE);
+    CREATE TABLE IF NOT EXISTS mw_history_backup(id int PRIMARY KEY,content text NOT NULL)`);
+  const role = process.env.DB_USER;
+  process.env.WIKI_MEDIAWIKI_COMPAT = '1';
+  try {
+    // All rows were imported. The text of revision 1 is in row 2, and row 3 has its original back.
+    await admin.query(`GRANT SELECT ON ${tables} TO ${role}`);
+    await admin.query('INSERT INTO mw_draft_backup VALUES($1,$2)', [plain, '']);
+    await admin.query('INSERT INTO mw_preview_revision SELECT n,n FROM unnest($1::int[]) n', [
+      [1, 2, 3, 4, 5, 6].map((n) => base + n),
+    ]);
+    await admin.query('INSERT INTO mw_history_backup VALUES($1,$2)', [base + 3, '# 둘']);
+    const formats = () => revisionFormats(plain, [null, base + 3, base + 2]);
+    assert.deepEqual(await formats(), ['wikitext', 'wikitext', 'converted']);
+    assert.equal(await revisionFormat(moved, base + 5), 'markdown');
+    user = writer;
+    assert.ok('error' in (await restoreRevision(plain, base + 1, stamp(3))));
+    assert.deepEqual(sent, []);
+    // Restoring revision 2 saves the current text as row 10, which was never imported.
+    assert.ok('path' in (await restoreRevision(plain, base + 2, stamp(3))));
+    assert.deepEqual(sent, ['둘']);
+    const revision = await readPublishedRevision(plain, base + 3);
+    assert.deepEqual([revision?.content, revision?.format], ['셋', 'wikitext']);
+    for (const table of tables) {
+      for (const [off, on] of [
+        [`REVOKE SELECT ON ${table} FROM ${role}`, `GRANT SELECT ON ${table} TO ${role}`],
+        [`ALTER TABLE ${table} RENAME TO mw_away`, `ALTER TABLE mw_away RENAME TO ${table}`],
+      ]) {
+        await admin.query(off);
+        try {
+          assert.deepEqual((await formats()).slice(1), ['converted', 'converted'], off);
+          assert.equal((await readPublishedRevision(plain, base + 1))?.content, '하나');
+        } finally {
+          await admin.query(on);
+        }
+      }
+    }
+  } finally {
+    delete process.env.WIKI_MEDIAWIKI_COMPAT;
+    for (const [table, column] of [
+      ['mw_draft_backup', 'id'],
+      ['mw_preview_revision', 'target'],
+      ['mw_history_backup', 'id'],
+    ])
+      await admin.query(`DELETE FROM ${table} WHERE ${column}>${base}`);
+  }
 });
 
 void test('lists hide trash from readers and the public log stays open', async () => {
