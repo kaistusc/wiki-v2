@@ -13,7 +13,7 @@ UPDATE users SET "isActive"=false,password=NULL WHERE id=1;
 UPDATE pages SET "isPublished"=true WHERE id IN (SELECT target FROM mw_preview_page) AND NOT "isPrivate";
 GRANT CONNECT ON DATABASE participation TO participant_app;
 GRANT USAGE,CREATE ON SCHEMA public TO participant_app;
-GRANT SELECT ON pages,"pageHistory","pageTags",tags,uploads,"userGroups",groups, mw_preview_page,mw_live,mw_pending,mw_draft_backup,test_accounts,test_blobs TO participant_app;
+GRANT SELECT ON pages,"pageHistory","pageTags",tags,uploads,"userGroups",groups, mw_preview_page,mw_preview_revision,mw_live,mw_pending,mw_draft_backup,test_accounts,test_blobs TO participant_app;
 GRANT SELECT(id,name,"isActive","isSystem","createdAt","updatedAt") ON users TO participant_app;
 GRANT INSERT ON uploads,test_blobs TO participant_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO participant_app;
