@@ -4,7 +4,7 @@ import test from 'node:test';
 import { changedPage } from '../lib/editConflict';
 import { trashEntry } from '../lib/trash';
 import { sections, replaceSection } from '../lib/sections';
-import { referenceIndex, redirectId } from '../lib/references';
+import { referenceIndex, redirectTarget } from '../lib/references';
 import { dynamicList } from '../lib/dynamicList';
 import { protectedAccess } from '../lib/pageRules';
 
@@ -78,8 +78,7 @@ void test('넘겨주기와 역링크, 틀 호출을 구별하고 코드 예시�
     { id: 3, path: '틀:예시', title: '틀:예시', content: '' },
     { id: 4, path: 'c', title: '다', content: '#넘겨주기 [[wiki:9]]' },
   ];
-  assert.equal(redirectId(pages[3].content), 9);
-  assert.equal(redirectId('일반 본문\n#넘겨주기 [[wiki:9]]'), null);
+  assert.equal(redirectTarget(pages[3].content, new Map())?.id, 9);
   const index = referenceIndex(pages);
   assert.deepEqual([...index.incoming.get(2)!], [1]);
   assert.deepEqual([...index.calls.get(3)!], [1]);

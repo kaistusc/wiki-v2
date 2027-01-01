@@ -1,5 +1,6 @@
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 
+import { findTitle } from './documentLink';
 import { escapeHtml } from './escapeHtml';
 
 export function renderWikiLinks(
@@ -24,10 +25,16 @@ export function renderWikiLinks(
         /\[\[(wiki|missing):([^\]|]+?)(?:\\?\|([^\]]+))?\]\]/g
       )) {
         const [, type, raw, alias] = match;
-        const page = type === 'wiki' ? pageById.get(Number(raw)) : pageByTitle.get(raw.trim());
-        const label = alias || page?.title || raw;
+        const [id, ...rest] = raw.split('#');
+        const { page, hash } =
+          type === 'wiki'
+            ? { page: pageById.get(Number(id)), hash: rest.join('#') }
+            : findTitle(raw, pageByTitle);
+        const label = alias || (page ? page.title + (hash && '#' + hash) : raw);
         const href = page
-          ? '/docs/' + page.path.split('/').map(encodeURIComponent).join('/')
+          ? '/docs/' +
+            page.path.split('/').map(encodeURIComponent).join('/') +
+            (hash && '#' + encodeURIComponent(hash))
           : '/write?title=' + encodeURIComponent(type === 'wiki' ? label : raw.trim());
         const a = parseFragment(
           '<a href="' +

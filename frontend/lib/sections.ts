@@ -45,3 +45,37 @@ export function replaceSection(
     ...(tail.length ? ['', ...tail] : []),
   ].join('\n');
 }
+
+function decoded(text: string) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+function anchorKey(text: string) {
+  return text
+    .normalize('NFC')
+    .replace(/¶/g, '')
+    .replace(/[_\s]+/g, ' ')
+    .trim()
+    .replace(/^kai-/, '');
+}
+
+// Heading ids differ by renderer, so old anchors (#제목, #.EC.A0.9C) are matched on arrival.
+export function sectionAnchor(hash: string, headings: { id: string; text: string }[]) {
+  const name = decoded(hash);
+  for (const text of [name, decoded(name.replace(/\.([0-9A-F]{2})/g, '%$1'))]) {
+    const key = anchorKey(text);
+    if (!key) continue;
+    const match =
+      headings.find((h) => h.id === text) ??
+      headings.find((h) => anchorKey(h.id) === key) ??
+      headings.find((h) => anchorKey(h.text) === key);
+    if (match) return match.id;
+    const [, title, count] = /^(.+) (\d+)$/.exec(key) ?? [];
+    const repeated = title && headings.filter((h) => anchorKey(h.text) === title);
+    if (repeated && repeated[Number(count) - 1]) return repeated[Number(count) - 1].id;
+  }
+}

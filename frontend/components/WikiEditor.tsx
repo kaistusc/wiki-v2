@@ -102,8 +102,9 @@ export default function MarkdownEditor({
     tokens.set(token, raw);
     return token;
   }
+  const [titles] = useState(() => new Map(templates.map((p) => [p.title, p])));
   const [initialValue] = useState(() =>
-    normalizeReferences(shortDocumentLinks(initialMarkdown, templates)).replace(
+    normalizeReferences(shortDocumentLinks(initialMarkdown, templates), titles).replace(
       /\{\{[^{}]+\|@v1=[a-zA-Z0-9+/=]+\}\}/g,
       shorten
     )
@@ -310,8 +311,8 @@ export default function MarkdownEditor({
       const prefix = line.slice(0, start[1] - 1);
       const safe =
         input === '|' && isReferenceTableLine(line) && /\[\[[^\[\]|\\]+$/.test(prefix)
-          ? ':'
-          : normalizeReferences(input);
+          ? '\\|'
+          : normalizeReferences(input, titles);
       if (safe === input) return;
       event.preventDefault();
       event.stopPropagation();
@@ -356,7 +357,7 @@ export default function MarkdownEditor({
       removeTableInput();
       editor.destroy();
     };
-  }, [compact, isLabel, editToken, initialValue, onUploadingChange, tokens]);
+  }, [compact, isLabel, editToken, initialValue, onUploadingChange, titles, tokens]);
 
   useEffect(() => {
     const button = fileButtonRef.current;

@@ -2,7 +2,9 @@ import {
   normalizeReferences,
   escapeTableReferences,
   documentLink,
+  findTitle,
   parseReference,
+  specialReference,
   wikiReference,
 } from './documentLink';
 export type PageInfo = {
@@ -20,19 +22,11 @@ export function storageToEditor(markdown: string, pageById: PageById) {
   const result = markdown.replace(
     /\[\[(wiki|missing):([^\]|]+?)(?:\\?\|([^\]]+))?\]\]/g,
     (_, type, raw, alias) => {
-      if (type === 'missing') {
-        const title = raw;
-        const label = alias ?? title;
+      if (type === 'missing') return wikiReference(raw, alias, counts);
 
-        if (alias && alias !== title) {
-          return wikiReference(title, label);
-        }
-
-        return `[[${title}]]`;
-      }
-
-      const id = Number(raw);
-      const page = pageById.get(id);
+      const [id, ...rest] = raw.split('#');
+      const hash = rest.join('#');
+      const page = pageById.get(Number(id));
 
       if (!page) {
         const label = alias ?? '존재하지 않는 문서';
@@ -40,15 +34,11 @@ export function storageToEditor(markdown: string, pageById: PageById) {
       }
 
       if ((counts.get(page.title) ?? 0) > 1 || page.title.startsWith('분류:'))
-        return documentLink(page.title, alias || page.title, page.path);
-      if (alias && alias !== page.title) {
-        return wikiReference(page.title, alias);
-      }
-
-      return `[[${page.title}]]`;
+        return documentLink(page.title, alias || page.title, page.path, hash);
+      return wikiReference(page.title + (hash && '#' + hash), alias, counts);
     }
   );
-  return normalizeReferences(result);
+  return normalizeReferences(result, counts);
 }
 
 export function editorToStorage(markdown: string, pageByTitle: PageByTitle) {
@@ -66,17 +56,19 @@ export function editorToStorage(markdown: string, pageByTitle: PageByTitle) {
           ')'
         );
       }
-      const { title, label: alias } = parseReference(token);
+      if (specialReference.test(token)) return match;
+      const { title, label: alias } = parseReference(token, pageByTitle);
       if (!title) return match;
-      const page = pageByTitle.get(title);
+      const { page, hash } = findTitle(title, pageByTitle);
       if (!page) {
         return alias === title ? `[[missing:${title}]]` : `[[missing:${title}|${alias}]]`;
       }
+      const target = page.id + (hash && '#' + hash);
       if (alias && alias !== title) {
-        return `[[wiki:${page.id}|${alias}]]`;
+        return `[[wiki:${target}|${alias}]]`;
       }
 
-      return `[[wiki:${page.id}]]`;
+      return `[[wiki:${target}]]`;
     }
   );
   return escapeTableReferences(result);

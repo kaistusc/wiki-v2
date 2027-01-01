@@ -8,6 +8,7 @@ import './importedPage.css';
 import type { TemplatePage } from '@/lib/templateSyntax';
 import { configureLinks } from '@/lib/configureLinks';
 import { restoreDateLines } from '@/lib/markdownDates';
+import { sectionAnchor } from '@/lib/sections';
 
 interface Props {
   editSections?: { title: string; level: number; start: number }[];
@@ -33,6 +34,21 @@ export default function MarkdownViewer({ content, pages, editSections, version }
       if (devMode && /^\/(?!\/|dev(?:\/|$))/.test(value)) el.setAttribute(attr, basePath + value);
     }
   }, [markup, pages]);
+
+  useEffect(() => {
+    // 아래 effect가 제목에 "편집" 링크를 붙이기 전에 제목 글자를 읽어 둔다.
+    const headings = [
+      ...(containerRef.current?.querySelectorAll('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]') ??
+        []),
+    ].map((h) => ({ id: h.id, text: h.textContent ?? '' }));
+    const go = () => {
+      const id = sectionAnchor(window.location.hash.slice(1), headings);
+      if (id) document.getElementById(id)?.scrollIntoView();
+    };
+    go();
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, [markup]);
 
   useEffect(() => {
     const root = containerRef.current;
