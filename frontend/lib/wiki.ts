@@ -1076,50 +1076,11 @@ export interface SearchResultItem {
   locale: string;
 }
 
+// 자동 완성은 제목만 찾는다. 글자를 칠 때마다 전체 본문을 훑지 않는다.
 export async function searchSuggestions(query: string) {
   const text = query.trim();
   if (!text) return [];
-  const [pages, matches] = await Promise.all([
-    fetchAllPages(),
-    searchWikiPages(text).catch(() => []),
-  ]);
-  return mergeDocumentResults(pages, text, matches).slice(0, 50);
-}
-
-export async function searchWikiPages(query: string): Promise<SearchResultItem[]> {
-  const trimmed = query.trim();
-
-  if (!trimmed) {
-    return [];
-  }
-
-  const res = await gql(
-    `
-    query ($query: String!) {
-      pages {
-        search(query: $query) {
-          results {
-            id
-            title
-            description
-            path
-            locale
-          }
-        }
-      }
-    }
-    `,
-    { query },
-    { auth: 'public' }
-  );
-
-  const allResults = res?.data?.pages?.search.results ?? res?.pages?.search?.results ?? [];
-
-  const withoutDeletedResults = allResults.filter(
-    (page: SearchResultItem) => !page.path.startsWith('__trash__/')
-  );
-
-  return withoutDeletedResults;
+  return mergeDocumentResults(await fetchAllPages(), text, []).slice(0, 50);
 }
 
 export type WikiPageVersion = {

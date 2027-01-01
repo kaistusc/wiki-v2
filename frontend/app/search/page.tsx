@@ -1,8 +1,9 @@
 import { pool } from '@/lib/db';
 import { categoryIndex, organization, pageCategory } from '@/lib/organization';
 import Link from '@/components/WikiLink';
-import { mergeDocumentResults } from '@/lib/documentLink';
-import { searchWikiPages, fetchAllPages } from '@/lib/wiki';
+import { matchingDocuments } from '@/lib/documentLink';
+import { fetchAllPages } from '@/lib/wiki';
+import { searchBodies, searchExcerpts } from '@/lib/search';
 
 interface SearchPageProps {
   searchParams: Promise<Record<string, string>>;
@@ -10,12 +11,14 @@ interface SearchPageProps {
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const raw = await searchParams;
-  const params = Object.fromEntries(Object.entries(raw).filter(([, v]) => typeof v === 'string'));
+  // NUL은 PostgreSQL 매개변수에 넣을 수 없다.
+  const params = Object.fromEntries(
+    Object.entries(raw).flatMap(([k, v]) =>
+      typeof v === 'string' ? [[k, v.replaceAll('\0', '')]] : []
+    )
+  );
   const query = params.q?.trim() || '';
-  const [pages, hits] = await Promise.all([
-    fetchAllPages(),
-    query ? searchWikiPages(query).catch(() => []) : [],
-  ]);
+  const pages = await fetchAllPages();
   const candidates = pages.filter((p) => {
     const kind = pageCategory(p.title) ? '분류' : p.title.startsWith('틀:') ? '틀' : '문서';
     return (
@@ -30,20 +33,43 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
  WHERE id=ANY($1::int[]) AND
  ($2='' OR to_char("updatedAt"::timestamptz AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD')>=$2)
  AND ($3='' OR to_char("updatedAt"::timestamptz AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD')<=$3)
- AND CASE WHEN $4='본문' THEN position(lower($5) in lower(content))>0
- WHEN $4='편집 요약' THEN EXISTS (SELECT 1 FROM wiki_revision_meta m WHERE m.page_id=p.id AND position(lower($5) in lower(m.edit_message))>0)
+ AND CASE WHEN $4='편집 요약' THEN EXISTS (SELECT 1 FROM wiki_revision_meta m WHERE m.page_id=p.id AND position(lower($5) in lower(m.edit_message))>0)
  ELSE true END ORDER BY stamp DESC`,
     [candidates.map((p) => p.id), params.from || '', params.to || '', params.field || '', query]
   );
   const order = new Map(rows.map((p, i) => [p.id, i]));
   const allowed = candidates.filter((p) => order.has(p.id));
-  const results = mergeDocumentResults(
-    allowed,
-    ['본문', '편집 요약'].includes(params.field) ? '' : query,
-    params.field ? [] : hits.filter((p) => order.has(p.id))
-  );
+  // 검색어를 넣었는데 공백과 NUL을 빼니 남는 것이 없으면 전체 목록을 보이지 않는다.
+  const blank = !query && !!raw.q;
+  // 제목과 본문, 본문 범위는 DB에서 찾고 그 순서를 따른다.
+  const searched = query && !['제목', '편집 요약'].includes(params.field);
+  let results = params.field === '편집 요약' ? allowed : matchingDocuments(allowed, query);
+  if (blank) results = [];
+  if (searched) {
+    const hits = await searchBodies(
+      query,
+      allowed.map((p) => p.id),
+      params.field === '본문'
+    );
+    const byId = new Map(allowed.map((p) => [p.id, p]));
+    results = hits.map((id) => byId.get(id)!);
+  }
   if (params.order === 'recent') results.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
-  if (params.order === 'title') results.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+  if (params.order === 'title')
+    results = [...results].sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+  // 끝을 넘은 offset은 마지막 쪽을 보여 준다.
+  const last = Math.max(0, Math.floor((results.length - 1) / 50) * 50);
+  const offset = Math.max(0, Math.min(last, Number.parseInt(params.offset) || 0));
+  const shown = results.slice(offset, offset + 50);
+  const excerpts = searched
+    ? await searchExcerpts(
+        query,
+        shown.map((p) => p.id),
+        new Map(pages.map((p) => [p.id, p]))
+      )
+    : new Map<number, string>();
+  const next = (value: number) =>
+    '/search?' + new URLSearchParams({ ...params, offset: String(value) });
   return (
     <div className="wiki-search-results">
       {/* 검색창 헤더 */}
@@ -114,7 +140,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       </form>
       {results.length > 0 ? (
         <ul className="space-y-5">
-          {results.map((page) => (
+          {shown.map((page) => (
             <li key={page.id} className="border-b border-gray-100 pb-4 last:border-none">
               <Link
                 href={`/docs/${page.path.split('/').map(encodeURIComponent).join('/')}`}
@@ -125,9 +151,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
               <div className="text-xs text-green-700 mt-0.5">/docs/{page.path}</div>
 
-              {page.description && (
+              {excerpts.get(page.id) && (
                 <p className="text-sm text-gray-700 mt-1 leading-relaxed line-clamp-2">
-                  {page.description}
+                  {excerpts.get(page.id)}
                 </p>
               )}
             </li>
@@ -160,6 +186,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           )}
         </div>
       )}
+      <nav className="mt-4 flex gap-4">
+        {offset > 0 && <Link href={next(Math.max(0, offset - 50))}>← 이전 쪽</Link>}
+        {results.length > offset + 50 && <Link href={next(offset + 50)}>다음 쪽 →</Link>}
+      </nav>
     </div>
   );
 }

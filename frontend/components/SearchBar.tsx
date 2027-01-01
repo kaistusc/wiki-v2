@@ -13,6 +13,7 @@ export default function SearchBar() {
   const [isFocused, setIsFocused] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const request = useRef(0);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -33,9 +34,10 @@ export default function SearchBar() {
     if (!text) return;
     const id = request.current;
     async function loadSuggestions() {
-      const matches = await searchSuggestions(text).catch(() => []);
+      const matches = await searchSuggestions(text).catch(() => null);
       if (request.current === id) {
-        setResults(matches);
+        setFailed(!matches);
+        setResults(matches ?? []);
         setLoading(false);
       }
     }
@@ -50,6 +52,7 @@ export default function SearchBar() {
     setQuery(text);
     setIsFocused(true);
     setResults([]);
+    setFailed(false);
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -99,7 +102,7 @@ export default function SearchBar() {
 
       {isFocused && results.length === 0 && query.trim().length > 0 && (
         <div className="absolute top-full left-0 w-56 md:w-72 bg-white border border-[#A3A9B1] shadow-lg z-50 mt-1 p-3 text-sm text-gray-500">
-          {loading ? '검색 중…' : '검색 결과가 없습니다.'}
+          {loading ? '검색 중…' : failed ? '검색하지 못했습니다.' : '검색 결과가 없습니다.'}
         </div>
       )}
     </div>
