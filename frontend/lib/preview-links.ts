@@ -2,6 +2,7 @@ import { categoryIndex, categoryName, type PageInfo } from '@/lib/organization';
 import { pool } from '@/lib/db';
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 import { escapeHtml } from '@/lib/escapeHtml';
+import { joinFileReferences, wikiImage } from '@/lib/wikiImage';
 
 const key = (name: string) => name.trim().replaceAll('_', ' ').normalize();
 export async function previewLinks(html: string, title: string, pages: PageInfo[]) {
@@ -52,6 +53,7 @@ export async function previewLinks(html: string, title: string, pages: PageInfo[
       : '';
   const doc = parseFragment(html);
   function visit(parent: DefaultTreeAdapterMap['parentNode']) {
+    joinFileReferences(parent);
     parent.childNodes = parent.childNodes.flatMap((node): DefaultTreeAdapterMap['childNode'][] => {
       if (
         'tagName' in node &&
@@ -61,21 +63,18 @@ export async function previewLinks(html: string, title: string, pages: PageInfo[
       if (node.nodeName !== '#text' || !('value' in node)) return [node];
       const parts: DefaultTreeAdapterMap['childNode'][] = [];
       let start = 0;
-      for (const m of node.value.matchAll(/\[\[(?:파일|File|Image):([^\]|]+)(?:\|[^\]]*)?\]\]/gi)) {
+      for (const m of node.value.matchAll(
+        /\[\[(?:파일|File|Image):([^\]|]+)((?:\|[^\]]*)?)\]\]/gi
+      )) {
         const file = files.get(key(m[1]));
         if (!file) continue;
-        const label = escapeHtml(file.original_name);
-        const content = /^image\/(jpeg|gif|png|webp)$/.test(file.mime_type)
-          ? '<img loading="lazy" style="max-width:100%" src="' +
-            escapeHtml(file.url) +
-            '" alt="' +
-            label +
-            '">'
-          : label;
-        const link = parseFragment('<a href="/files/' + file.id + '">' + content + '</a>')
-          .childNodes[0];
-        link.parentNode = parent;
-        parts.push({ ...node, value: node.value.slice(start, m.index) }, link);
+        const inserted = parseFragment(
+          /^image\/(jpeg|gif|png|webp)$/.test(file.mime_type)
+            ? wikiImage(file, m[2].split('|').slice(1))
+            : '<a href="/files/' + file.id + '">' + escapeHtml(file.original_name) + '</a>'
+        ).childNodes[0];
+        inserted.parentNode = parent;
+        parts.push({ ...node, value: node.value.slice(start, m.index) }, inserted);
         start = m.index + m[0].length;
       }
       parts.push({ ...node, value: node.value.slice(start) });

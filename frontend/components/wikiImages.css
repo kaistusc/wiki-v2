@@ -1,0 +1,50 @@
+/* 옮겨 온 그림의 크기, 위치, 설명. Markdown 본문과 변환 HTML이 같은 클래스를 쓴다. */
+.wiki-prose {
+  display: flow-root;
+}
+.wiki-prose .wiki-image {
+  display: inline-block;
+  box-sizing: border-box;
+}
+.wiki-prose .wiki-image img {
+  display: inline-block;
+  margin: 0;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+}
+.wiki-prose .wiki-image-right {
+  float: right;
+  clear: right;
+  margin: 0.3rem 0 0.8rem 1.2rem;
+}
+.wiki-prose .wiki-image-left {
+  float: left;
+  clear: left;
+  margin: 0.3rem 1.2rem 0.8rem 0;
+}
+/* display:table은 img의 max-width를 무시하고 넘칠 수 있어 fit-content를 쓴다. */
+.wiki-prose :is(.wiki-image-center, .wiki-image-none) {
+  display: block;
+  width: fit-content;
+}
+.wiki-prose .wiki-image-center {
+  margin-inline: auto;
+}
+.wiki-prose .wiki-image-thumb {
+  border: 1px solid #c8ccd1;
+  padding: 4px;
+}
+.wiki-prose .wiki-image-caption {
+  display: block;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .wiki-prose :is(.wiki-image-right, .wiki-image-left) {
+    float: none;
+    display: block;
+    width: fit-content;
+    margin-inline: auto;
+  }
+}

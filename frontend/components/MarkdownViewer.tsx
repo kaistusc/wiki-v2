@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
 import './wikiTables.css';
 import './importedPage.css';
+import './wikiImages.css';
 import type { TemplatePage } from '@/lib/templateSyntax';
 import { configureLinks } from '@/lib/configureLinks';
 import { restoreDateLines } from '@/lib/markdownDates';
