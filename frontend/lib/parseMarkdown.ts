@@ -35,6 +35,14 @@ export function slugify(title: string): string {
     .replace(/\s+/g, '-');
 }
 
+// '…/안건지/심의안건1' under '…/안건지' is stored as the last segment only.
+export function childSlug(title: string, parent: string): string {
+  const parts = title.split('/').map(slugify);
+  const last = parts.pop() ?? '';
+  const base = parent.split('/').map(slugify).join('/');
+  return parent && last && parts.join('/') === base ? last : slugify(title);
+}
+
 export function titleFromSlug(slug: string): string {
   try {
     return decodeURIComponent(slug).split('-').join(' ');

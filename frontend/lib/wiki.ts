@@ -30,7 +30,7 @@ import { publicPage, readHistory, readPage, readVersion } from './pageStore';
 import { previewDirectory } from './preview-directory';
 import { pool } from './db';
 import { formatDeleteTimestamp } from './time';
-import { extractDescription, slugify } from './parseMarkdown';
+import { childSlug, extractDescription, slugify } from './parseMarkdown';
 
 const API = process.env.WIKI_API!;
 const READ_TOKEN = process.env.WIKI_READ_TOKEN ?? '';
@@ -1003,7 +1003,7 @@ async function saveLocked(
   )
     return { error: '이 위치로 문서를 옮길 수 없습니다.' };
   const unchanged = source?.title === title && !moved;
-  const slug = slugify(title);
+  const slug = childSlug(title, parent);
   if (!unchanged && (!slug || slug === '틀:' || (!parent && ['allpages', 'wanted'].includes(slug))))
     return { error: '유효한 문서 이름을 입력하세요.' };
   const path: string = unchanged ? source.path : parent ? parent + '/' + slug : slug;

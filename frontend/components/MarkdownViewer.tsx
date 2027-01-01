@@ -56,6 +56,8 @@ export default function MarkdownViewer({ content, pages, editSections, version }
     const links: HTMLAnchorElement[] = [];
     let cursor = 0;
     for (const h of root.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      // 끼워 넣은 안건의 제목은 이 문서의 문단이 아니다.
+      if (h.closest('.wiki-agenda')) continue;
       const label = h.textContent?.replace(/¶/g, '').trim();
       const i = editSections.findIndex(
         (s, index) => index >= cursor && s.level === Number(h.tagName[1]) && s.title === label
@@ -97,9 +99,10 @@ export default function MarkdownViewer({ content, pages, editSections, version }
     const show = (event: Event) => {
       const link = reference(event);
       if (!link || link.closest('.footnotes')) return;
-      const number = link.hash.match(/^#fn(\d+)$/)?.[1];
-      if (!number) return;
-      const note = container.querySelector<HTMLElement>(`#fn${number}`);
+      // 끼워 넣은 안건의 각주는 fn1-<안건 이름> 모양이다.
+      const [, id, number] = link.getAttribute('href')?.match(/^#(fn(\d+)(?:-.*)?)$/) ?? [];
+      if (!id) return;
+      const note = container.querySelector<HTMLElement>('#' + CSS.escape(id));
       if (!note) return;
 
       keepOpen();
@@ -132,7 +135,7 @@ export default function MarkdownViewer({ content, pages, editSections, version }
     const handleClick = (e: MouseEvent) => {
       const link = e.target instanceof Element ? e.target.closest('a') : null;
       const href = link?.getAttribute('href');
-      if (!href || !/^#fnref\d+(?::\d+)?$/.test(href)) return;
+      if (!href || !/^#fnref\d+(?::\d+)?(?:-.*)?$/.test(href)) return;
 
       const targetEl = document.getElementById(href.slice(1));
       if (targetEl) {

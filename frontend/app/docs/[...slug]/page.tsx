@@ -12,6 +12,7 @@ import { readerPages } from '@/lib/pageSubset';
 import { checkPageWasDeleted, getWikiPage } from '@/lib/wiki';
 import { titleFromSlug } from '@/lib/parseMarkdown';
 import { parseNavbox } from '@/lib/navbox';
+import { agendaBudget, fillInputboxes } from '@/lib/agenda';
 import { readDesign, renderDesign } from '@/lib/visualTemplate';
 import { injectTemplates } from '@/lib/templateRenderer';
 import WikiError from '@/components/Wikierror';
@@ -33,10 +34,11 @@ export default async function DocsPage({
     redirect?: string;
     thread?: string;
     error?: string;
+    form?: string | string[];
   }>;
 }) {
   const { slug } = await params;
-  const { mode, section, from, redirect: follow, thread, error } = await searchParams;
+  const { mode, section, from, redirect: follow, thread, error, form } = await searchParams;
 
   const safeSlug = slug ?? ['home'];
   const title = titleFromSlug(safeSlug[safeSlug.length - 1]);
@@ -64,7 +66,8 @@ export default async function DocsPage({
     }
 
     if (mode === 'edit') {
-      return <NewPageEditor initialTitle={title} />;
+      const parent = path.slice(0, Math.max(0, path.lastIndexOf('/')));
+      return <NewPageEditor initialTitle={title} parent={parent} form={form} />;
     }
 
     return (
@@ -162,9 +165,20 @@ export default async function DocsPage({
   const design = page.title.startsWith('틀:')
     ? (readDesign(page.content) ?? parseNavbox(page.content, allPages).design)
     : undefined;
+  // 옮겨 온 안건지의 <inputbox>에 끼워 넣을 하위 문서. 새로 쓴 문서라면 틀까지 펼친다.
+  const budget = agendaBudget();
+  async function loadChild(target: string) {
+    const child = await getWikiPage(target);
+    if (!child || child.render?.startsWith('<div class="kai-import">')) return child;
+    return {
+      render: await injectTemplates(child.render, allPages, getWikiPage, undefined, target, budget),
+    };
+  }
   const rendered =
     live && page.render?.startsWith('<div class="kai-import">')
-      ? page.render
+      ? page.render.includes('&lt;inputbox&gt;')
+        ? await fillInputboxes(page.render, { title: page.title, path }, allPages, loadChild)
+        : page.render
       : await injectTemplates(
           design ? renderDesign(design, {}, 'sample', true) : page.render,
           allPages,

@@ -1,5 +1,5 @@
 import { parentPath } from './organization';
-import { slugify } from './parseMarkdown';
+import { childSlug } from './parseMarkdown';
 import { templateTitle } from './templateSyntax';
 
 export type DocumentSummary = { updatedAt?: string; id: number; title: string; path: string };
@@ -15,7 +15,7 @@ export function findDocumentConflict(
   parent = '',
   excludeId?: number
 ) {
-  const slug = slugify(title);
+  const slug = childSlug(title, parent);
   const path = (parent ? parent + '/' + slug : slug).normalize();
   const name = key(title);
   return (

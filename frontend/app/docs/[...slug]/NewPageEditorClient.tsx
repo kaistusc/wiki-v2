@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import PermissionCheckingView from '@/components/PermissionCheckingView';
 import PermissionDeniedView from '@/components/PermissionDeniedView';
 import WikiEditorWrapper from '@/components/WikiEditorWrapper';
+import Link from '@/components/WikiLink';
 import { useDocumentSave } from '@/components/useDocumentSave';
 import { decodeSlug } from '@/lib/parseMarkdown';
 
@@ -23,9 +24,11 @@ type PermissionResponse = {
 export default function NewPageEditorClient({
   allPages,
   initialTitle,
+  initialBody,
 }: {
   allPages: { id: number; title: string; path: string }[];
   initialTitle?: string;
+  initialBody?: string;
 }) {
   const router = useRouter();
   const params = useParams();
@@ -50,7 +53,10 @@ export default function NewPageEditorClient({
   const [selectedParent, setParent] = useState(parentPath);
 
   const markdown = initialTitle
-    ? '# ' + initialTitle + '\n' + (initialTitle.startsWith('분류:') ? '' : '본문을 작성해주세요!')
+    ? '# ' +
+      initialTitle +
+      '\n' +
+      (initialBody ?? (initialTitle.startsWith('분류:') ? '' : '본문을 작성해주세요!'))
     : '# 새 문서 만들기\n본문을 작성해주세요!';
 
   useEffect(() => {
@@ -140,6 +146,14 @@ export default function NewPageEditorClient({
     <>
       {dialog}
       {settings}
+      {initialBody && (
+        <p className="mb-2 text-sm">
+          양식은 참고용입니다. 안건에 맞게 자유롭게 고치세요.{' '}
+          <Link className="text-[#0645ad] hover:underline" href="/docs/도움말:회의-안건지-작성하기">
+            작성 방법 보기
+          </Link>
+        </p>
+      )}
       <WikiEditorWrapper
         draftControl={draftControl}
         contextPath={selectedParent}
