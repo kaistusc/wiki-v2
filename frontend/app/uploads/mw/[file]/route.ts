@@ -1,11 +1,11 @@
-import { devMode } from '@/lib/siteMode';
 import { pool } from '@/lib/db';
+import { importedMode } from '@/lib/importedPage';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
 export async function GET(_: Request, { params }: { params: Promise<{ file: string }> }) {
-  if (!devMode) return new Response(null, { status: 404 });
+  if (!importedMode()) return new Response(null, { status: 404 });
   const { file } = await params;
   if (!/^[0-9a-f-]{36}(?:\.[a-z0-9]{1,10})?$/.test(file))
     return new Response(null, { status: 404 });
