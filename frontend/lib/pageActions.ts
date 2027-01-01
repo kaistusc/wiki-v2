@@ -6,7 +6,7 @@ import { calculatePermissions } from './pageRules';
 import { getGroups, currentUserId, isAdmin } from './pageAccess';
 import { ensurePolicies } from './policies';
 import { withPageLocks } from './pageWrite';
-import { fetchAllPages } from './wiki';
+import { readPage } from './pageStore';
 
 export async function protect(id: number, data: FormData) {
   const user = await currentUserId();
@@ -19,8 +19,8 @@ export async function protect(id: number, data: FormData) {
     throw new Error('보호 기간과 사유를 확인하세요.');
   await ensurePolicies();
   await withPageLocks([id], async () => {
-    const page = (await fetchAllPages()).find((p) => p.id === id);
-    if (!page) throw new Error('문서를 찾을 수 없습니다.');
+    const page = await readPage(id);
+    if (!page || page.path.startsWith('__trash__/')) throw new Error('문서를 찾을 수 없습니다.');
     const selected = duration === 'off' ? [] : data.getAll('group').map(Number);
     const allowed = (await getGroups(user, true))
       .filter(

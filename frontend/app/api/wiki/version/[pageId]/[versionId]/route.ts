@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
-import { getWikiPageVersion } from '@/lib/wiki';
+import { canReadPage } from '@/lib/pageAccess';
+import { readVersion } from '@/lib/pageStore';
 
 type RouteContext = {
   params: Promise<{
@@ -24,7 +25,9 @@ export async function GET(_req: Request, { params }: RouteContext) {
       return NextResponse.json({ message: 'Invalid versionId' }, { status: 400 });
     }
 
-    const version = await getWikiPageVersion(parsedPageId, parsedVersionId);
+    const version = (await canReadPage(parsedPageId))
+      ? await readVersion(parsedPageId, parsedVersionId)
+      : null;
 
     if (!version) {
       return NextResponse.json({ message: 'Version not found' }, { status: 404 });
@@ -37,7 +40,6 @@ export async function GET(_req: Request, { params }: RouteContext) {
     return NextResponse.json(
       {
         message: 'Failed to fetch wiki version',
-        detail: error instanceof Error ? error.message : String(error),
       },
       { status: 500 }
     );

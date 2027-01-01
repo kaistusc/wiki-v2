@@ -180,8 +180,6 @@ export function ClientEditor({
       try {
         setIsLoadingHistory(true);
 
-        console.log('Fetching history for page ID:', page.id);
-
         const res = await fetch(`${basePath}/api/wiki/history/${page.id}`);
 
         if (!res.ok) {
@@ -190,12 +188,10 @@ export function ClientEditor({
         }
 
         const data: WikiPageHistory = await res.json();
-        console.log('Fetched history data:', data);
-
         setHistory(data);
       } catch (e) {
         console.error('Failed to fetch history', e);
-        alert('역사 정보를 불러오는 데 실패했습니다.');
+        setHistory(null);
       } finally {
         setIsLoadingHistory(false);
       }

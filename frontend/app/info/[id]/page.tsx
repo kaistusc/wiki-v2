@@ -5,9 +5,10 @@ import Link from '@/components/WikiLink';
 import { activeProtection } from '@/lib/policies';
 import { protect } from '@/lib/pageActions';
 import { calculatePermissions, getGlobalPermissions } from '@/lib/pageRules';
-import { getGroups, currentUserId, isAdmin, pageAccess } from '@/lib/pageAccess';
+import { getGroups, currentUserId, isAdmin, pageAccess, canReadPage } from '@/lib/pageAccess';
+import { readPage } from '@/lib/pageStore';
 import { referenceData } from '@/lib/referenceData';
-import { fetchAllPages, getPageContentById } from '@/lib/wiki';
+import { fetchAllPages } from '@/lib/wiki';
 import { organization } from '@/lib/organization';
 import { pool } from '@/lib/db';
 
@@ -15,17 +16,15 @@ import Alias from './Alias';
 
 export default async function Info({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
+  const current = (await canReadPage(id)) ? await readPage(id) : undefined;
+  if (!current || current.path.startsWith('__trash__/')) notFound();
+  const page = { ...current, tags: current.tags.map((t) => t.tag) };
   const pages = await fetchAllPages();
-  const page = pages.find((p) => p.id === id);
-  if (!page) notFound();
-  const [index, detail, stats, access] = await Promise.all([
+  const [index, stats, access] = await Promise.all([
     referenceData(pages),
-    getPageContentById(id),
     pool.query('SELECT count(*) AS edits FROM "pageHistory" WHERE "pageId"=$1', [id]),
     pageAccess(page.path),
   ]);
-  const current = detail.data?.pages?.single;
-  if (!current) notFound();
   const refs = pages.filter((p) => index.incoming.get(id)?.has(p.id));
   const uses = pages.filter((p) => index.calls.get(id)?.has(p.id));
   const templates = pages.filter((p) => index.calls.get(p.id)?.has(id));
