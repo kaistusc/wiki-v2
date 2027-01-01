@@ -12,7 +12,8 @@ services:
     mem_limit: 1300m
     cpus: 1.5
   memberwiki:
-    image: ghcr.io/requarks/wiki:2
+    # markdown-core.js replaces a file of exactly this version. Change both together.
+    image: ghcr.io/requarks/wiki:2.5.313@sha256:38e156e24e6020598ef523cca453444c5d4952f9f237d63252aeb1cd3bf288df
     restart: unless-stopped
     labels: ["traefik.enable=false"]
     networks: [members]
@@ -24,6 +25,13 @@ services:
       DB_USER: postgres
       DB_PASS: ${MEMBER_PASS:?}
       DB_NAME: participation
+    volumes:
+      - type: bind
+        source: ./markdown-core.js
+        target: /wiki/server/modules/rendering/markdown-core/renderer.js
+        read_only: true
+        # Fail instead of mounting an empty directory when the file is missing.
+        bind: {create_host_path: false}
     cpus: 1.5
     mem_limit: 1500m
   reader:

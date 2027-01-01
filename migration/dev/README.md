@@ -24,7 +24,7 @@ docker compose -f compose.yaml -f accounts.yaml exec -T memberdb psql -U postgre
 
 ## 빌드와 운영
 
-accounts/prepare.sh와 accounts/init.sql은 신규 DB를 최초 구성할 때만 사용한다. accounts/render.sh는 변환 작업자를 설정한다. 수정 시 서버의 test-release/accounts 폴더에 구성 파일을 동기화한다. 상위 폴더의 blob.ts도 필요하다. accounts/install.py는 관리자 미리보기 적용을 마친 frontend의 별도 복사본에서 한 번 실행한다. 운영용 프런트엔드에 적용하지 않는다. Node 22와 프런트엔드 의존성, @types/pg가 필요하다.
+accounts/prepare.sh와 accounts/init.sql은 신규 DB를 최초 구성할 때만 사용한다. accounts/render.sh는 변환 작업자를 설정한다. 수정 시 서버의 test-release/accounts 폴더에 구성 파일을 동기화한다. 상위 폴더의 blob.ts와 저장소의 wikijs/markdown-core.js도 test-release 바로 아래에 필요하다. accounts/install.py는 관리자 미리보기 적용을 마친 frontend의 별도 복사본에서 한 번 실행한다. 운영용 프런트엔드에 적용하지 않는다. Node 22와 프런트엔드 의존성, @types/pg가 필요하다.
 
 ```sh
 cd ~/kai-dev/members-next
@@ -50,3 +50,51 @@ docker compose -f compose.yaml -f accounts.yaml up -d --no-deps --force-recreate
 ```
 
 공유 중지는 같은 구성에서 stop gate reader로 처리한다. 운영 위키 컨테이너에는 영향을 주지 않는다.
+
+## 중괄호 글자 유지
+
+Wiki.js의 markdown-it-attrs가 문단 끝의 `{…}`와 `{{틀}}`을 속성으로 보고 지운다. `wikijs/markdown-core.js`는 그 플러그인만 뺀 렌더러이며 읽기 전용으로 마운트한다. `글 {.class}` 문법은 쓸 수 없게 된다. 저장 본문은 바뀌지 않는다.
+
+1. 서버 버전을 확인한다. `2.5.313`이 아니면 적용하지 않는다. 서버 컨테이너에서 꺼낸 renderer.js로 파일을 다시 만들고 이미지 태그도 그 버전으로 바꾼다.
+
+   ```sh
+   cd ~/kai-dev
+   dc() { docker compose -f compose.yaml -f accounts.yaml "$@"; }
+   dc exec -T memberwiki node -p "require('./package.json').version"
+   ```
+
+2. 아래 검사를 적용 전과 후에 실행한다. 적용 전에는 `사라짐`이 나오고 적용 후에는 네 줄 모두 `유지`여야 한다.
+
+   ```sh
+   dc exec -T memberwiki node <<'JS'
+   const r=require('/wiki/server/modules/rendering/markdown-core/renderer.js')
+   const go=input=>r.render.call({config:{allowHTML:true,linkify:true,linebreaks:true,quotes:'English'},children:[],input})
+   ;(async()=>{
+     const cases=['{1차집행 : 40,000￦, 2차집행 : 44,000￦}','글\n{{틀}}','- 가\n\n{{틀}}','| 가 |\n|--|\n| 나 |\n\n{{틀}}']
+     for(const s of cases){const h=await go(s);console.log(h.includes(s.split('\n').pop())?'유지':'사라짐',JSON.stringify(s))}
+   })()
+   JS
+   ```
+
+3. `accounts.yaml`을 백업하고 새 파일과 `markdown-core.js`를 `~/kai-dev`에 둔다. `chmod 644 markdown-core.js`를 실행한 뒤(컨테이너 사용자가 읽지 못하면 렌더링이 모두 실패한다) `dc up -d --no-deps --force-recreate memberwiki`를 실행한다. 재시작하는 동안 저장과 로그인이 안 된다.
+
+4. 이미 글자가 사라진 채 렌더링된 문서를 찾는다. 옮긴 문서 중에는 104453뿐이므로, 그 문서와 옮긴 뒤 쓰거나 고친 문서만 본다. 목록을 승인받는다.
+
+   ```sql
+   SELECT p.id,p.title FROM pages p WHERE p.content ~ '\{[^{}\n]+\}'
+    AND NOT EXISTS (SELECT FROM mw_draft_backup b WHERE b.id=p.id)
+    AND (p.id=104453 OR NOT EXISTS (SELECT FROM mw_preview_page m WHERE m.target=p.id)
+     OR EXISTS (SELECT FROM "pageHistory" h WHERE h."pageId"=p.id AND NOT EXISTS (SELECT FROM mw_preview_revision r WHERE r.target=h.id)))
+    ORDER BY 1;
+   ```
+
+5. 승인받은 번호만 다시 렌더링한다. 본문과 `updatedAt`은 바뀌지 않는다. memberwiki를 허용하는 `migration/render-preview.cjs`(본문 보정과 함께 들어온다)가 필요하다. 렌더링이 끝날 때까지 해당 문서는 빈 화면으로 보인다.
+
+   ```sh
+   dc exec -T memberdb psql -X -U postgres -d participation -c "UPDATE pages SET render=NULL WHERE id IN (104453)"
+   dc exec -T memberwiki node < migration/render-preview.cjs
+   ```
+
+`migration/README.md`의 본문 보정은 이 변경 다음에 한다. 그래야 보정이 다시 렌더링하는 문서도 `{…}` 글자를 지킨다. 104453은 보정 대상이기도 하므로 보정을 이어서 한다면 여기서는 목록에서 빼도 된다.
+
+되돌릴 때는 백업한 `accounts.yaml`로 `memberwiki`를 다시 만든다. 이미 렌더링된 문서는 다시 렌더링해야 바뀐다.

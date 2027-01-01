@@ -11,7 +11,8 @@ services:
       - ../frontend/prisma/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
 
   wiki:
-    image: ghcr.io/requarks/wiki:2
+    # markdown-core.js replaces a file of exactly this version. Change both together.
+    image: ghcr.io/requarks/wiki:2.5.313@sha256:38e156e24e6020598ef523cca453444c5d4952f9f237d63252aeb1cd3bf288df
     restart: unless-stopped
     ports:
       - "3001:3000"
@@ -22,6 +23,8 @@ services:
       DB_USER: wikijs
       DB_PASS: wikijs123
       DB_NAME: wikijs
+    volumes:
+      - ./markdown-core.js:/wiki/server/modules/rendering/markdown-core/renderer.js:ro
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:7.17.18
