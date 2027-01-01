@@ -1,8 +1,10 @@
 <?php
 require_once __DIR__.'/country.php';
+require_once __DIR__.'/tags.php';
 // Only data crosses stdin. Never evaluate page content as PHP or load user-supplied Lua.
 [$pages,$overrides]=json_decode(file_get_contents(getenv('KAI_INPUT')),true,512,JSON_THROW_ON_ERROR);
 $parser=MediaWiki\MediaWikiServices::getInstance()->getParser();
+registerTags($parser);
 $options=MediaWiki\Parser\ParserOptions::newFromAnon();
 $deps=[];
 $options->setTemplateCallback(static function ($title,$parser) use (&$deps,$overrides) {
