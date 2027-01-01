@@ -132,6 +132,71 @@ SELECT id,queued,failed FROM mw_pending ORDER BY queued;
 작업자를 설치한 인스턴스에서만 1로 설정한다. 미리보기 전용 관리자 인증, 임시 DB
 접속 설정과 Docker 명령은 운영 서버에 그대로 배포하지 않는다.
 
+## 과거 판을 원래 위키 문법으로
+
+위키텍스트로 바꾼 문서도 과거 판은 Pandoc이 만든 Markdown으로 남아 있어 되돌리면 문서가 깨진다. 이 단계는
+리허설 DB의 원문을 과거 판에 넣는다. mw_draft_backup에 있는 문서에서 저장된 글이 옮길 때와 같은 판만 바꾼다.
+숨김 판(`비공개 판본`), 옮긴 뒤 새로 쓴 판, Markdown으로 남은 문서, 날짜·작성자·요약은 그대로다.
+
+Wiki.js의 역사 행은 그 편집 **직전**의 본문을 담는다. 판이 1, 2, 3이면 행 1은 빈 글, 행 2는 판 1, 행 3은 판 2이고
+판 3은 pages에 있다. 그래서 편집마다 바로 앞 판의 원문을 넣는다. export는 리허설 DB의 모든 행에서 이 관계를
+확인하고 하나라도 다르면 멈춘다.
+
+activate-source.sql을 실행한 DB에만 적용한다. 과거 판을 원문으로 보여 주고 깨지는 되돌리기를 막는 프런트엔드를 먼저
+배포한다. 순서가 바뀌면 과거 판이 깨진 모양으로 보인다.
+
+두 파일은 비공개 폴더에 두고 커밋하지 않는다. history-source.tsv에 숨김 판은 없지만 before-history.dump에는 회원
+비밀번호 해시까지 들어 있다. 확인과 되돌리기 기간이 끝나면 둘 다 지운다.
+
+```bash
+set -o pipefail
+umask 077
+bash migration/history-source.sh export > history-source.tsv
+# 서버의 ~/kai-dev에서
+db() { docker compose -f compose.yaml -f accounts.yaml exec -T memberdb psql -X -U postgres -d participation "$@"; }
+docker compose -f compose.yaml -f accounts.yaml exec -T memberdb pg_dump -U postgres -Fc participation > before-history.dump && ls -l before-history.dump
+bash migration/history-source.sh apply history-source.tsv | db -v apply=0
+```
+
+apply=0은 문서별로 바꿀 판 수와 합계만 보여 준다. 백업이 오류 없이 끝났는지 보고 목록을 승인받은 뒤 적용한다.
+
+```bash
+bash migration/history-source.sh apply history-source.tsv | db -v apply=1
+```
+
+합계의 뜻은 다음과 같다.
+
+- `changed`: 바꿀 판. 원문과 Markdown이 같은 판도 센다(위키 문법임을 mw_history_backup에 적어야 되돌리기가 열린다)
+- `already_done`: 이미 바꾼 판. 다시 실행하면 모두 여기로 오고 `changed`는 0이다
+- `markdown_pages`: 현재 본문이 Markdown인 문서의 판이라 그대로 둔다
+- `different_text`: 저장된 글이 옮길 때와 달라 그대로 둔다. 0이 아니면 적용하기 전에 이유를 확인한다
+- `missing`: 대응하는 역사 행이 없는 판. 0이 아니면 다른 DB이거나 대응표가 빈 것이므로 적용하지 않는다
+
+한 트랜잭션이라 중간에 끊기면 아무것도 바뀌지 않는다. 파일이 잘렸으면 `Source file is incomplete`로 멈춘다.
+적용 뒤 apply=0을 다시 실행해 `changed`가 0인지 확인한다. 예전 값은 mw_history_backup에 남는다.
+
+기존 위키의 `?action=raw&oldid=번호`와 비교할 때는 아래 쿼리로 같은 판의 본문을 꺼낸다(`db -At -v oldid=번호`).
+
+```sql
+SELECT body FROM (
+  SELECT m.original,lead(h.content,1,p.content) OVER (PARTITION BY p.id ORDER BY h.id) AS body
+  FROM "pageHistory" h JOIN pages p ON p.id=h."pageId" LEFT JOIN mw_preview_revision m ON m.target=h.id
+) v WHERE original=:oldid;
+```
+
+되돌릴 때는 같은 파일로 undo를 실행한다. 우리가 넣은 글이 그대로인 판만 예전 값으로 돌리고(`restored`) 나머지는
+백업과 함께 둔다(`kept`). apply=0으로 먼저 수를 볼 수 있고, 되돌린 뒤 다시 적용할 수 있다.
+undo를 실행하는 동안은 문서 편집을 멈춘다.
+
+```bash
+bash migration/history-source.sh undo history-source.tsv | db -v apply=1
+```
+
+로컬에서 비슷한 양(17,000판, 원문 178 MB)으로 재니 export 4초, 적용 6초였고 DB가 약 150 MB 늘었다. 절반은
+mw_history_backup, 절반은 지난 값이 차지한 자리로 이후 autovacuum이 다시 쓰게 한다. 서버에서는 더 걸릴 수 있다.
+바꾸는 동안 문서 읽기와 저장은 막히지 않는다. 고친 뒤에는 `bash migration/history-source-test.sh`로 확인한다.
+Docker와 로컬 이미지 postgres:16-alpine, ghcr.io/requarks/wiki:2가 필요하다.
+
 ## 틀 보기 및 파일 링크
 
 새 환경에서는 live-init.sh로 live.php와 country.php를 함께 복사한 다음,
