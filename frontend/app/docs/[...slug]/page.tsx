@@ -1,6 +1,6 @@
-import { previewLinks } from '@/lib/preview-links';
 import { redirect } from 'next/navigation';
 
+import { previewLinks } from '@/lib/preview-links';
 import { importedFileId } from '@/lib/files';
 import { redirectTarget } from '@/lib/references';
 import { pageAccess } from '@/lib/pageAccess';
@@ -141,7 +141,7 @@ export default async function DocsPage({
         break;
       }
       seen.add(destination.id);
-      hash = next.hash;
+      hash = next.hash || hash;
       const target = await getWikiPage(destination.path);
       if (!target) {
         notice = '넘겨줄 문서를 찾을 수 없습니다.';
@@ -151,7 +151,9 @@ export default async function DocsPage({
     }
     if (!notice && destination) {
       const targetPath = destination.path.split('/').map(encodeURIComponent).join('/');
-      const anchor = hash && '#' + encodeURIComponent(hash);
+      // Preserve the fragment across streamed redirects and proxies that discard it.
+      const encoded = encodeURIComponent(hash);
+      const anchor = hash && '&fromSection=' + encoded + '#' + encoded;
       redirect('/docs/' + targetPath + '?from=' + page.id + anchor);
     }
   }

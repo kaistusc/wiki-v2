@@ -91,3 +91,8 @@ void test('an excerpt of many open brackets does not stall the server', () => {
   assert.ok(performance.now() - start < 300);
   assert.equal(excerpt('[총학](/docs/a) 소개', ['총학'], new Map()), '총학 소개');
 });
+
+void test('발췌는 기숙사 검색 결과의 목록, 제목 문법과 링크 주소를 걷어낸다', () => {
+  const source = '\\- [기숙사 추천서](https://example.org/123)\n### 관리국\n==결산==\nC# 40,000원';
+  assert.equal(excerpt(source, ['기숙사'], new Map()), '기숙사 추천서 관리국 결산 C# 40,000원');
+});
