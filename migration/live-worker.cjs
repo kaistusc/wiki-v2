@@ -53,7 +53,7 @@ async function batch() {
   const files = new Map(
     (
       await db.query(
-        "SELECT original_name,id,url,mime_type as type FROM uploads",
+        "SELECT original_name,id,url,mime_type as type FROM uploads WHERE NOT EXISTS (SELECT 1 FROM wiki_file_versions v WHERE v.upload_id=uploads.id AND v.root_id<>uploads.id)",
       )
     ).rows.map((f) => [f.original_name.replaceAll("_", " ").normalize(), f]),
   );

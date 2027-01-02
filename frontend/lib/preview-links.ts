@@ -1,6 +1,7 @@
+import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
+
 import { categoryIndex, categoryName, type PageInfo } from '@/lib/organization';
 import { pool } from '@/lib/db';
-import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 import { escapeHtml } from '@/lib/escapeHtml';
 import { joinFileReferences, wikiImage } from '@/lib/wikiImage';
 
@@ -43,7 +44,7 @@ export async function previewLinks(html: string, title: string, pages: PageInfo[
   }
   if (!title.startsWith('파일:') && !/\[\[(파일|File|Image):/i.test(html)) return html;
   const { rows } = await pool.query(
-    "SELECT id,original_name,url,mime_type FROM uploads WHERE url LIKE '/uploads/mw/%'"
+    "SELECT id,original_name,url,mime_type FROM uploads WHERE url LIKE '/uploads/mw/%' AND NOT EXISTS (SELECT 1 FROM wiki_file_versions v WHERE v.upload_id=uploads.id AND v.root_id<>uploads.id)"
   );
   const files = new Map(rows.map((row) => [key(row.original_name), row]));
   const matchFile = files.get(key(title.slice(3)));
