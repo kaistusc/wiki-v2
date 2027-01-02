@@ -8,7 +8,7 @@ import MarkdownViewer from '@/components/MarkdownViewer';
 import RestoreRevision from '@/components/RestoreRevision';
 import Link from '@/components/WikiLink';
 import WikitextSource from '@/components/WikitextSource';
-import { convertedMessage } from '@/lib/importedPage';
+import { convertedMessage, importedRevisionHtml } from '@/lib/importedPage';
 import { pageAccess } from '@/lib/pageAccess';
 import { fetchAllPages, readPublishedRevision } from '@/lib/wiki';
 import { renderWikiLinks } from '@/lib/wikiLinks';
@@ -24,6 +24,7 @@ export default async function Revision({
     versionId = Number(ids.versionId);
   const revision = await readPublishedRevision(pageId, versionId);
   if (!revision) notFound();
+  const archived = revision.latest ? undefined : await importedRevisionHtml(pageId, versionId);
   const { canEdit } = await pageAccess(revision.path);
   return (
     <main>
@@ -54,7 +55,18 @@ export default async function Revision({
           역사 보기
         </Link>
       </div>
-      {revision.format === 'wikitext' ? (
+      {archived ? (
+        <>
+          <details className="mb-4">
+            <summary className="cursor-pointer text-[#0645ad]">저장된 원문 보기</summary>
+            <pre className="whitespace-pre-wrap break-words">{revision.content}</pre>
+          </details>
+          <p className="text-sm text-gray-600">이전 당시의 틀과 파일로 재구성한 과거 판입니다.</p>
+          <article className="prose max-w-none">
+            <MarkdownViewer content={archived} />
+          </article>
+        </>
+      ) : revision.format === 'wikitext' ? (
         <WikitextSource content={revision.content} />
       ) : (
         <RenderedRevision content={revision.content} path={revision.path} />
