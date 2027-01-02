@@ -59,7 +59,14 @@ export function legacyTarget(path: string, query: URLSearchParams): LegacyTarget
   return { kind: 'title', title, ...mode };
 }
 
-// Replaced versions under archive/ were not imported, so they have no address here.
+// Archive names include the replacement timestamp, not the upload date.
+export function legacyArchiveName(parts: string[]) {
+  const path = parts[0] === 'thumb' ? parts.slice(1, -1) : parts;
+  if (path.length !== 4 || path[0] !== 'archive') return null;
+  const name = legacyFileName(path.slice(1));
+  return name && /^\d{14}![^/\\]+$/.test(name) ? name.normalize() : null;
+}
+
 export function legacyFileName(parts: string[]) {
   const [first, second, name, ...rest] = parts[0] === 'thumb' ? parts.slice(1, -1) : parts;
   const hashed = /^[0-9a-f]$/.test(first ?? '') && /^[0-9a-f]{2}$/.test(second ?? '');
