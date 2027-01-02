@@ -111,7 +111,7 @@ export async function importedFileId(title: string) {
   if (!title.startsWith('파일:')) return;
   const name = title.slice(3).replaceAll('_', ' ').trim().normalize();
   const { rows } = await pool.query<{ id: string }>(
-    `SELECT id FROM uploads WHERE url LIKE '/uploads/mw/%'
+    `SELECT id FROM uploads WHERE url LIKE '/uploads/mw/%' AND NOT EXISTS (SELECT 1 FROM wiki_file_versions v WHERE v.upload_id=uploads.id AND v.root_id<>uploads.id)
      AND normalize(replace(original_name,'_',' '))=$1 LIMIT 2`,
     [name]
   );

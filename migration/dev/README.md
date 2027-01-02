@@ -55,7 +55,7 @@ docker compose -f compose.yaml -f accounts.yaml up -d --no-deps --force-recreate
 
 Wiki.js의 markdown-it-attrs가 문단 끝의 `{…}`와 `{{틀}}`을 속성으로 보고 지운다. `wikijs/markdown-core.js`는 그 플러그인만 뺀 렌더러이며 읽기 전용으로 마운트한다. `글 {.class}` 문법은 쓸 수 없게 된다. 저장 본문은 바뀌지 않는다.
 
-1. 서버 버전을 확인한다. `2.5.313`이 아니면 적용하지 않는다. 서버 컨테이너에서 꺼낸 renderer.js로 파일을 다시 만들고 이미지 태그도 그 버전으로 바꾼다.
+1. 서버 버전을 확인한다. `2.5.317`이 아니면 적용하지 않는다. 서버 컨테이너에서 꺼낸 renderer.js로 파일을 다시 만들고 이미지 태그도 그 버전으로 바꾼다.
 
    ```sh
    cd ~/kai-dev

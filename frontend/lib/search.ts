@@ -29,7 +29,7 @@ export async function searchBodies(query: string, ids: number[], bodyOnly = fals
  AND CASE WHEN $4::boolean THEN s.body ILIKE ALL($2::text[])
  ELSE concat_ws(' ',s.names,p.path,s.body) ILIKE ALL($2::text[]) END
  ORDER BY lower(replace(p.title,' ',''))=lower(array_to_string($3::text[],'')) DESC,
- p.content ~* '^\\s*#(넘겨주기|redirect)',s.names ILIKE ALL($2::text[]) DESC,
+ p.content ~* '^\\s*(#|1\\.\\s+)(넘겨주기|redirect)',s.names ILIKE ALL($2::text[]) DESC,
  p."updatedAt"::timestamptz DESC,p.id`,
     [ids, terms.map((t) => '%' + t.replace(/[\\%_]/g, '\\$&') + '%'), terms, bodyOnly]
   );
@@ -41,7 +41,13 @@ export function excerpt(content: string, terms: string[], pageById: PageById) {
   const text = storageToEditor(content.replace('<!-- wiki:empty-category -->', ''), pageById)
     .replace(/\[\[(?:wiki|missing):\d*\|?/g, '[[')
     .replace(/\[((?:\\.|[^[\]\\]){0,300})\]\(\/(?:docs\/|write\?title=)[^\s()]*\)/g, '$1')
-    .replace(/\s+/g, ' ');
+    .replace(/\[((?:\\.|[^[\]\\]){1,300})\]\(https?:\/\/[^\s()]+\)/gi, '$1')
+    .replace(/<https?:\/\/[^<>\s]+>/gi, ' ')
+    .replace(/^[ \t]{0,3}(?:#{1,6}|\\?[-*+])[ \t]+/gm, '')
+    .replace(/^={2,6}([^=\n]{1,240})={2,6}[ \t]*$/gm, '$1')
+    .replace(/\\([*_.()#-])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
   const lower = text.toLowerCase();
   const found = terms.map((t) => lower.indexOf(t.toLowerCase())).filter((at) => at >= 0);
   const start = Math.max(0, (found.length ? Math.min(...found) : 0) - 40);

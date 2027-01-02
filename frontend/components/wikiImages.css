@@ -32,6 +32,9 @@
   margin-inline: auto;
 }
 .wiki-prose .wiki-image-thumb {
+  /* The archived width belongs to the image, excluding the thumbnail frame. */
+  box-sizing: content-box;
+  width: fit-content;
   border: 1px solid #c8ccd1;
   padding: 4px;
 }

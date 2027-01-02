@@ -1,4 +1,4 @@
-// Wiki.js 2.5.313 server/modules/rendering/markdown-core/renderer.js without markdown-it-attrs, which deletes text in braces.
+// Wiki.js 2.5.317 server/modules/rendering/markdown-core/renderer.js without markdown-it-attrs, which deletes text in braces.
 const md = require('markdown-it')
 const mdDecorate = require('markdown-it-decorate')
 const _ = require('lodash')

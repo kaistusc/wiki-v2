@@ -1,7 +1,8 @@
 'use client';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+
 import { devMode, basePath } from '@/lib/siteMode';
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
 import './wikiTables.css';
 import './importedPage.css';
@@ -43,8 +44,22 @@ export default function MarkdownViewer({ content, pages, editSections, version }
         []),
     ].map((h) => ({ id: h.id, text: h.textContent ?? '' }));
     const go = () => {
-      const id = sectionAnchor(window.location.hash.slice(1), headings);
-      if (id) document.getElementById(id)?.scrollIntoView();
+      const url = new URL(window.location.href);
+      const section = url.searchParams.get('fromSection');
+      if (section && url.searchParams.has('from')) {
+        url.searchParams.delete('fromSection');
+        if (!url.hash) url.hash = encodeURIComponent(section);
+        window.history.replaceState(window.history.state, '', url);
+      }
+      const id = sectionAnchor(url.hash.slice(1), headings);
+      if (id) {
+        document.getElementById(id)?.scrollIntoView();
+      } else if (section && url.searchParams.has('from')) {
+        // Some old redirects point to an infobox label rather than a heading.
+        const cells = containerRef.current?.querySelectorAll('th,td') ?? [];
+        const label = [...cells].find((cell) => cell.textContent?.trim() === section);
+        label?.scrollIntoView({ block: 'center' });
+      }
     };
     go();
     window.addEventListener('hashchange', go);
