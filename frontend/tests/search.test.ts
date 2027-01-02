@@ -96,3 +96,9 @@ void test('발췌는 기숙사 검색 결과의 목록, 제목 문법과 링크 
   const source = '\\- [기숙사 추천서](https://example.org/123)\n### 관리국\n==결산==\nC# 40,000원';
   assert.equal(excerpt(source, ['기숙사'], new Map()), '기숙사 추천서 관리국 결산 C# 40,000원');
 });
+
+void test('검색어와 관계없는 URL은 빼고 주소 자체를 검색하면 보존한다', () => {
+  const content = 'https://example.org/123 \\- 기숙사 추천서';
+  assert.equal(excerpt(content, ['기숙사'], new Map()), '기숙사 추천서');
+  assert.match(excerpt(content, ['example.org'], new Map()), /example\.org/);
+});

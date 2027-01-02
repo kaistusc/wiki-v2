@@ -42,7 +42,9 @@ export function excerpt(content: string, terms: string[], pageById: PageById) {
     .replace(/\[\[(?:wiki|missing):\d*\|?/g, '[[')
     .replace(/\[((?:\\.|[^[\]\\]){0,300})\]\(\/(?:docs\/|write\?title=)[^\s()]*\)/g, '$1')
     .replace(/\[((?:\\.|[^[\]\\]){1,300})\]\(https?:\/\/[^\s()]+\)/gi, '$1')
-    .replace(/<https?:\/\/[^<>\s]+>/gi, ' ')
+    .replace(/<?https?:\/\/[^<>\s]+>?/gi, (url) =>
+      terms.some((term) => url.toLowerCase().includes(term.toLowerCase())) ? url : ' '
+    )
     .replace(/^[ \t]{0,3}(?:#{1,6}|\\?[-*+])[ \t]+/gm, '')
     .replace(/^={2,6}([^=\n]{1,240})={2,6}[ \t]*$/gm, '$1')
     .replace(/\\([*_.()#-])/g, '$1')
