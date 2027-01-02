@@ -42,9 +42,27 @@ def render():
         print(i + len(batch), '/', len(pages), file=sys.stderr, flush=True)
 
 
-if __name__ == '__main__':
-    run('docker', 'exec', 'kai-format', 'mkdir', '-p', '/tmp/kai-qa')
-    output = Path(sys.argv[1])
+def supplement():
+    """Public fixed revisions only. Never send private page contents to the API."""
+    import time
+    from urllib.request import urlopen
+    ids = [4722, 4723, 4767, 17562, 17483, 17492, 17464, 17494, 17457]
+    latest = {17594, 17605, 17606, 17607, 17580, 17608}
+    ids.extend(r for r in range(17580, 17609) if r not in latest)
+    for rid in ids:
+        url = f'https://student.kaist.ac.kr/w/api.php?action=parse&oldid={rid}&prop=text&format=json&formatversion=2'
+        with urlopen(url, timeout=45) as response:
+            page = json.load(response)['parse']
+        if page['revid'] != rid or not page['text']:
+            raise ValueError(f'Missing public revision {rid}')
+        data = json.dumps([rid, page['text'], 0], ensure_ascii=False).encode()
+        cleaned = run('node', str(Path(__file__).with_name('format-html.cjs')), data=data)
+        number, encoded, _ = cleaned.decode().rstrip('\n').split('\t')
+        yield int(number), page['pageid'], encoded
+        time.sleep(.4)
+
+
+def write(output, records):
     with output.open('x') as f:
         f.write(r"""\set ON_ERROR_STOP on
 BEGIN;
@@ -56,7 +74,7 @@ CREATE TEMP TABLE stage(rid int PRIMARY KEY,pid int,html text);
 COPY stage FROM STDIN;
 """)
         total = 0
-        for rid, pid, html in render():
+        for rid, pid, html in records:
             f.write(f'{rid}\t{pid}\t{html}\n')
             total += 1
         f.write('\\.\n')
@@ -76,3 +94,11 @@ COMMIT;
 ROLLBACK;
 \endif
 """)
+
+
+if __name__ == '__main__':
+    if sys.argv[2:] == ['--supplement']:
+        write(Path(sys.argv[1]), supplement())
+    else:
+        run('docker', 'exec', 'kai-format', 'mkdir', '-p', '/tmp/kai-qa')
+        write(Path(sys.argv[1]), render())

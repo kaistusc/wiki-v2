@@ -391,3 +391,29 @@ python3 migration/check-preview.py "$HOME/wiki-migration-data/rehearsal-20261222
 적용 뒤에 고친 문서는 되돌리지 않고 번호를 출력한다. 되돌린 뒤 다시 적용하려면 새 `batch` 이름을 쓴다.
 5099는 `mw_repair_backup`의 `text-parent`에 있는 `render`, `toc`로 되돌린다.
 `before-repair.dump` 복원은 그 뒤에 쓴 글까지 지우므로 마지막 수단이다.
+
+## 2027년 1월 베타 검증본
+
+아래 도구는 2026년 12월 22일 백업과 해당 백업에서 만든 preview, participation 전용이다. 구디비는 읽기만 한다.
+생성한 SQL, TSV, JSON과 첨부파일은 저장소 밖에 보관한다. 변환 전 DB 덤프, 파서 SQLite와 설정을 백업한다.
+검증할 때는 네트워크가 차단된 복제본에서 먼저 실행하고 출력된 건수와 실제 화면을 비교한다.
+생성 SQL은 psql에 `-X -v ON_ERROR_STOP=1 -v apply=0`을 지정하면 롤백하며 `apply=1`로 저장한다.
+기존 repair.py는 별도 절차를 따르며 실행 시 바로 저장된다.
+
+- `python3 migration/old_files.py "$backup/images.tar.gz" "$work/archive"`로 삭제되지 않은 과거 파일 147개를 검증한다.
+  archive/mw의 UUID 파일을 기존 파일을 덮어쓰지 않고 uploads/mw에 추가한 후 files.sql을 적용한다.
+  현재 파일 98개에 이전 버전이 연결되어야 한다. live-worker.cjs의 파일 이름 조회 변경도 member-worker.cjs에 반영한다.
+  서버용 변환 작업자는 포트, DB, 자문 잠금 번호와 파서 컨테이너 이름을 해당 환경에 맞게 유지한다.
+- `python3 migration/flow_archive.py > "$work/flow.sql"`로 Flow 토론을 분리한다. 검토한 게시판 3456, 4181의 공개 본문만 표시한다.
+  확인한 글과 댓글, 기존 표시값은 mw_flow_archive에 보관한다. 테스트 주제와 내부용 주제 문서는 미발행으로 둔다.
+  게시판이나 댓글 수와 공개 상태가 달라졌다면 재검토한다.
+- history-source.sh로 기존 과거 판의 위키텍스트를 복원한 후 `python3 migration/december_delta.py > "$work/delta.sql"`을 실행한다.
+  17580~17608의 공개 판과 부모 번호, 작성자 매핑을 검증한다. 권한 제한 판과 편집 충돌이 있으면 중단한다.
+  해당 6개 문서에 mw_pending 실패가 없는지와 최신판 시행일을 확인한다.
+- `python3 migration/history_notes.py export`가 출력한 SQL을 대상 DB에서 psql -XqAt로 실행해 notes.jsonl로 저장한다.
+  `python3 migration/history_notes.py "$work/notes.jsonl" "$work/pages.json" > "$work/notes.sql"`은 각주를 문서별로 재변환한다.
+  PANDOC 환경 변수와 로컬 kaiwiki-rehearsal이 필요하다. 본문 글자와 각주 수가 유지되는지 확인하고 기존 내용은 mw_note_backup으로 보관한다.
+- `python3 migration/history_preview.py "$work/render.sql"`로 격리된 kai-format에서 과거 판을 변환한다. 다른 작업과 동시에 파서 파일을 바꾸지 않는다.
+  `python3 migration/history_preview.py "$work/extra.sql" --supplement`로 오프라인 파서에서 실패한 3개 판과 개정 과정에서 과거 판이 된 29개를 추가한다.
+  두 SQL 적용 후 mw_revision_render에는 10,732건이 있다. 기사와 판 번호가 모두 일치할 때만 사용한다.
+  당시의 틀과 파일이 모두 보존된 시점별 스냅샷은 아니며 재구성할 수 없는 판은 기존 원문 보기로 돌아간다.
